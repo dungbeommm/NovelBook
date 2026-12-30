@@ -183,7 +183,7 @@ internal fun PlayerScreen(
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .pullDownPlayer(vm, ui.isPlayerOpen && ui.sheet == null)
+            .pullDownPlayer(ui.isPlayerOpen && ui.sheet == null) { vm.closePlayer() }
             .statusBarsPadding().displayCutoutPadding().navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -288,7 +288,8 @@ private fun PlayerPlaybackStatus(ui: UiState) {
 }
 
 @Composable
-private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modifier {
+internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Modifier {
+    val close by rememberUpdatedState(onClose)
     val reveal = LocalPlayerReveal.current
     val threshold = with(LocalDensity.current) { 42.dp.toPx() }
     val flickDistance = with(LocalDensity.current) { 12.dp.toPx() }
@@ -311,7 +312,7 @@ private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modi
     }
 
     fun finish(velocity: Float) {
-        if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) vm.closePlayer()
+        if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) close()
         if (reveal?.draggingClosed == true && reveal.dragging) {
             reveal.releaseVelocityPx = velocity
             reveal.released = true
@@ -320,7 +321,7 @@ private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modi
         distance = 0f
     }
 
-    val scrollConnection = remember(vm, reveal, enabled, threshold, flickDistance, flickSpeed) {
+    val scrollConnection = remember(reveal, enabled, threshold, flickDistance, flickSpeed) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
                 if (enabled && source == NestedScrollSource.UserInput && distance > 0f) {
@@ -894,7 +895,7 @@ private fun PlayerProgressSection(vm: PlayerViewModel, ui: UiState) {
 
 /** Thumb-free progress track inspired by the fullscreen player in Melox. */
 @Composable
-private fun HyperProgressBar(
+internal fun HyperProgressBar(
     progress: Float,
     enabled: Boolean,
     seeking: Boolean,

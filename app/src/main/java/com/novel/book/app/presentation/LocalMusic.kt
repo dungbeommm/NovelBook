@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
+import android.media.audiofx.Equalizer
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -23,17 +25,37 @@ import androidx.media3.session.SessionToken
 import kotlinx.coroutines.*
 import java.io.File
 
-class LocalMusicService : MediaSessionService() {
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class LocalMusicService : MediaSessionService(), Player.Listener {
+    companion object {
+        internal var equalizer by mutableStateOf<Equalizer?>(null)
+            private set
+    }
+
+    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+        equalizer?.release()
+        equalizer = if (audioSessionId <= 0) null else runCatching {
+            Equalizer(0, audioSessionId)
+        }.getOrNull()
+    }
+
     private lateinit var session: MediaSession
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this)
+        val renderers = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true).build()
+        player.addListener(this)
+        onAudioSessionIdChanged(player.audioSessionId)
         session = MediaSession.Builder(this, player).build()
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
     override fun onDestroy() {
+        session.player.removeListener(this)
+        onAudioSessionIdChanged(0)
         session.player.release()
         session.release()
         super.onDestroy()
@@ -41,7 +63,8 @@ class LocalMusicService : MediaSessionService() {
 }
 
 internal data class Song(val id: String, val title: String, val artist: String, val album: String,
-    val folder: String, val artwork: String, val duration: Long, val sizeBytes: Long = 0L) {
+    val folder: String, val artwork: String, val duration: Long, val sizeBytes: Long = 0L,
+    val filename: String = title, val bitrate: Int = 0) {
     fun media() = MediaItem.Builder().setMediaId(id).setUri(id).setMediaMetadata(
         MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
             .setArtworkUri(Uri.parse(artwork)).build()).build()
@@ -51,7 +74,7 @@ internal val audioPermission get() = if (Build.VERSION.SDK_INT >= 33) Manifest.p
     else Manifest.permission.READ_EXTERNAL_STORAGE
 
 internal val localAudioExtensions = setOf("mp3", "flac", "wav", "aac", "m4a", "mp4", "ogg", "oga",
-    "opus", "mka", "webm", "amr", "3gp", "ac3", "ec3")
+    "opus", "mka", "webm", "amr", "3gp", "ac3", "ec3", "eac3", "alac", "m4b", "weba")
 
 private fun readImportedSong(context: Context, uri: Uri): Song? {
     val (name, size) = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
@@ -68,16 +91,25 @@ private fun readImportedSong(context: Context, uri: Uri): Song? {
         val duration = value(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         return Song(uri.toString(), value(MediaMetadataRetriever.METADATA_KEY_TITLE) ?: name.substringBeforeLast('.'),
             value(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "Chưa rõ nghệ sĩ",
-            value(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: "Không rõ album", "Tệp đã thêm", "", duration, size)
+            value(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: "Không rõ album", "Tệp đã thêm", "", duration, size,
+            name, value(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0)
     } finally {
         retriever.release()
     }
 }
 
-private fun readSongs(context: Context): List<Song> {
+private fun readSongs(context: Context): List<Song> = try {
+    querySongs(context, Build.VERSION.SDK_INT >= 30)
+} catch (_: IllegalArgumentException) {
+    // Some providers omit the optional bitrate column.
+    querySongs(context, false)
+}
+
+private fun querySongs(context: Context, withBitrate: Boolean): List<Song> {
     val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val folder = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
-    val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size")
+    val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size", "_display_name") +
+        (if (withBitrate) arrayOf("bitrate") else emptyArray<String>())
     return buildList {
         context.contentResolver.query(uri, columns, "is_music != 0 AND duration > 0", null, "title COLLATE NOCASE")?.use { c ->
             while (c.moveToNext()) {
@@ -86,7 +118,8 @@ private fun readSongs(context: Context): List<Song> {
                     c.getString(1) ?: "Không tên", c.getString(2)?.takeUnless { it == "<unknown>" } ?: "Chưa rõ nghệ sĩ",
                     c.getString(3) ?: "Không rõ album",
                     (if (Build.VERSION.SDK_INT >= 29) path else path.substringBeforeLast('/')).ifEmpty { "Bộ nhớ" },
-                    "content://media/external/audio/albumart/" + c.getLong(4), c.getLong(6), c.getLong(7).coerceAtLeast(0L)))
+                    "content://media/external/audio/albumart/" + c.getLong(4), c.getLong(6), c.getLong(7).coerceAtLeast(0L),
+                    c.getString(8).orEmpty(), if (c.columnCount > 9) c.getInt(9) else 0))
             }
         }
     }
@@ -102,22 +135,42 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         return File(File(app.filesDir, "local_music_lyrics"), key.chunked(100).joinToString("/") + ".txt")
     }
 
+    var lyricsFolder by mutableStateOf(prefs.getString("lyrics_folder", null))
+        private set
+    var lyricDelay by mutableIntStateOf(0)
+    fun saveDelay(song: Song) {
+        prefs.edit().putInt("offset:" + song.id, lyricDelay).apply()
+    }
+    var lyricSize by mutableIntStateOf(prefs.getInt("lyrics_size", 25))
+        private set
+    fun resizeLyrics(size: Int) {
+        lyricSize = size.coerceIn(16, 38)
+        prefs.edit().putInt("lyrics_size", lyricSize).apply()
+    }
+
+    fun selectLyricsFolder(uri: Uri) {
+        try {
+            app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            lyricsFolder = uri.toString()
+            prefs.edit().putString("lyrics_folder", lyricsFolder).apply()
+        } catch (_: SecurityException) {
+            error = "Không có quyền đọc thư mục lời bài hát"
+        }
+    }
+
+    suspend fun restoreLyrics(song: Song) = withContext(Dispatchers.IO) {
+        lyricFile(song).delete()
+        lyrics(song)
+    }
+
     suspend fun lyrics(song: Song): String? = withContext(Dispatchers.IO) {
         runCatching { lyricFile(song).readText() }.getOrNull()
+            ?: embeddedLyrics(app, song)
+            ?: companionLyrics(app, song, lyricsFolder)
     }
 
     suspend fun importLyrics(song: Song, uri: Uri): String = withContext(Dispatchers.IO) {
-        val raw = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-            val buffer = CharArray(4096)
-            buildString {
-                while (true) {
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    require(length + count <= 256_000)
-                    append(buffer, 0, count)
-                }
-            }
-        }?.trimStart('\uFEFF')?.takeIf(String::isNotBlank) ?: error("Empty lyrics")
+        val raw = readLyricText(app, uri) ?: error("Empty lyrics")
         val file = lyricFile(song)
         file.parentFile?.mkdirs()
         file.writeText(raw)
@@ -152,10 +205,16 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var playlist by mutableStateOf(ids("playlist"))
     var queue by mutableStateOf(emptyList<Song>())
     var current by mutableStateOf<Song?>(null)
+        private set
     var playing by mutableStateOf(false)
     var expanded by mutableStateOf(false)
-    var openingDrag by mutableFloatStateOf(0f)
-    var draggingOpen by mutableStateOf(false)
+    private fun selectTrack(song: Song?) {
+        if (current?.id != song?.id) lyricDelay = prefs.getInt("offset:" + song?.id, 0)
+        current = song
+    }
+    val reveal = PlayerRevealState()
+    var libraryMenu by mutableStateOf(false)
+    var shuffleRequest by mutableIntStateOf(0)
     var searching by mutableStateOf(false)
     var pane by mutableStateOf("")
     var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF)
@@ -191,7 +250,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                 recent = ids("recent").mapNotNull(index::get)
                 if (current?.id !in index) {
                     pause()
-                    current = recent.firstOrNull()
+                    selectTrack(recent.firstOrNull())
                     queue = emptyList()
                     controller?.clearMediaItems()
                 }
@@ -242,7 +301,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         repeat = player.repeatMode
         shuffle = player.shuffleModeEnabled
         val song = byId[player.currentMediaItem?.mediaId] ?: return
-        current = song
+        selectTrack(song)
         if (playing) {
             sessions.select(MiniSession(MiniKind.MUSIC, song.id))
             if (recent.firstOrNull() != song) {
@@ -268,7 +327,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
             return
         }
         beforePlay?.invoke()
-        current = song
+        selectTrack(song)
         sessions.select(MiniSession(MiniKind.MUSIC, song.id))
         queue = rows.takeIf { song in it } ?: listOf(song)
         player.setMediaItems(queue.map { it.media() }, queue.indexOf(song), 0L)
@@ -293,8 +352,19 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     fun next() { controller?.seekToNextMediaItem() }
     fun previous() { controller?.seekToPrevious() }
     fun seek(ms: Long) { controller?.seekTo(ms) }
-    fun shuffleQueue() { controller?.shuffleModeEnabled = !shuffle }
-    fun cycle() { controller?.repeatMode = (repeat + 1) % 3 }
+    fun cycle() {
+        val player = controller ?: return
+        val mode = nextMusicMode(shuffle, repeat)
+        player.shuffleModeEnabled = mode.first
+        player.repeatMode = mode.second
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        val player = controller ?: return
+        if (from !in queue.indices || to !in queue.indices || player.mediaItemCount != queue.size) return
+        player.moveMediaItem(from, to)
+        queue = queue.toMutableList().apply { add(to, removeAt(from)) }
+    }
     fun sleep(minutes: Int) {
         timer?.cancel()
         timerMinutes = minutes

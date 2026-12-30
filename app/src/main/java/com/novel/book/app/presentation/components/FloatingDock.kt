@@ -442,7 +442,8 @@ internal fun ReaderMiniPlayer(
         canGoBack = ui.miniPlayerHasChapter(story, previous = true),
         canGoForward = ui.miniPlayerHasChapter(story, previous = false),
         listLabel = "Danh sách chương", openList = { vm.openSheet("chapters") },
-        revealModifier = Modifier.swipeUpToOpen(ui, interactive, openPlayer),
+        revealModifier = Modifier.swipeUpToOpen(interactive && !ui.isPlayerOpen,
+            ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null, openPlayer),
         labelBounds = { reveal?.dockLabels = it },
         artwork = { modifier, height, corner ->
             CoverArt(story, modifier = Modifier.size(height).onGloballyPositioned {
@@ -612,13 +613,12 @@ internal fun Modifier.miniPlayerSwipeUp(
 }
 
 @Composable
-private fun Modifier.swipeUpToOpen(ui: UiState, interactive: Boolean, onOpen: () -> Unit): Modifier {
+internal fun Modifier.swipeUpToOpen(interactive: Boolean, canPreview: Boolean, onOpen: () -> Unit): Modifier {
     val reveal = LocalPlayerReveal.current
-    val canPreview = ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null
     return onGloballyPositioned { coordinates ->
         reveal?.dockBounds = coordinates.readerBounds()
     }.miniPlayerSwipeUp(
-        enabled = interactive && !ui.isPlayerOpen,
+        enabled = interactive,
         onStart = {
             if (canPreview && reveal != null) {
                 reveal.fromDock = true

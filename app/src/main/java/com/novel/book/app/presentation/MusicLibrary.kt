@@ -1,6 +1,14 @@
 package com.novel.book.app.presentation
 
 import android.widget.Toast
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,9 +35,6 @@ import com.novel.book.app.video.VideoViewModel
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.basic.verticalScrollBar
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -60,10 +65,14 @@ internal fun MusicEffects(vm: PlayerViewModel, video: VideoViewModel) {
 }
 
 @Composable
+internal fun MusicShuffleAction(music: LocalMusic) {
+    ReaderGlassHeaderButton(onClick = { music.shuffleRequest++ }) { ShuffleIcon("Phát ngẫu nhiên") }
+}
+
+@Composable
 internal fun MusicActions(music: LocalMusic) {
-    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), music::importAudio)
-    ReaderGlassHeaderButton(onClick = { pickAudio.launch(arrayOf("*/*")) }) { Icon(ReaderIcons.Folder,"Thêm tệp nhạc") }
-    ReaderGlassHeaderButton(onClick = { music.refresh() }) { Icon(ReaderIcons.Refresh,"Quét lại nhạc") }
+    ReaderGlassHeaderButton(onClick = { music.searching = !music.searching }) { Icon(ReaderIcons.Search, "Tìm bài hát") }
+    ReaderGlassHeaderButton(onClick = { music.libraryMenu = true }) { Icon(ReaderIcons.Tune, "Thư viện và sắp xếp") }
 }
 
 @Composable
@@ -92,30 +101,25 @@ internal fun RecentMusic(music: LocalMusic) {
 @Composable
 internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: Boolean, interactive: Boolean) {
     val song = music.current ?: return
-    val openPlayer = { music.pane = ""; music.expanded = true }
-    ReaderSessionMiniPlayer(sessionKey = song.id, title = song.title, subtitle = song.artist, wide = wide,
+    val reveal = music.reveal
+    val openPlayer = { reveal.fromDock = true; music.pane = ""; music.expanded = true }
+    CompositionLocalProvider(LocalPlayerReveal provides reveal) {
+        ReaderSessionMiniPlayer(sessionKey = song.id, title = song.title, subtitle = song.artist, wide = wide,
         compact = compact, interactive = interactive, smooth = ui.smoothAnimations, openLabel = "Mở nhạc",
         open = openPlayer, previous = music::previous, next = music::next,
-        revealModifier = Modifier.miniPlayerSwipeUp(
-            enabled = interactive && !music.expanded,
-            onStart = { music.draggingOpen = true; music.openingDrag = 0f },
-            onDistance = { music.openingDrag = it },
-            onRelease = { open, _ ->
-                if (open) openPlayer()
-                music.draggingOpen = false
-                music.openingDrag = 0f
-            },
-        ),
+        revealModifier = Modifier.swipeUpToOpen(interactive && !music.expanded, true, openPlayer),
+        labelBounds = { reveal.dockLabels = it },
         canGoBack = music.queue.isNotEmpty(),canGoForward = music.queue.size > 1,
-        previousLabel = "Bài trước", nextLabel = "Bài tiếp",listLabel = "Hàng đợi", trailingNext = true,
-        openList = { music.pane = "Hàng đợi"; music.expanded = true },
-        artwork = { modifier, size, corner -> AlbumArt(song, modifier.size(size), corner) },
+        previousLabel = "Bài trước", nextLabel = "Bài tiếp",listLabel = "Hàng đợi",
+        openList = { openPlayer(); music.pane = "Hàng đợi" },
+        artwork = { modifier, size, corner -> AlbumArt(song, modifier.size(size).onGloballyPositioned { reveal.dockCover = it.readerBounds() }, corner) },
         mainAction = { size ->
-            MusicPlayButton(music, Modifier.size(44.dp), size, MiuixTheme.colorScheme.onSurface, interactive)
+            ReaderPlayPauseButton(music.playing, false, ui.smoothAnimations, 44.dp, size,
+                MiuixTheme.colorScheme.onSurface, interactive, music::toggle)
         })
+    }
 }
 
-@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 internal fun MusicLibrary(music: LocalMusic, padding: PaddingValues, scroll: ScrollBehavior, activePage: Boolean) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { music.refresh() }
@@ -124,19 +128,20 @@ internal fun MusicLibrary(music: LocalMusic, padding: PaddingValues, scroll: Scr
     var filter by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf<Song?>(null) }
-    var sortMenu by remember { mutableStateOf(false) }
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), music::importAudio)
+    val tabs = listOf("Bài hát", "Album", "Nghệ sĩ", "Thư mục", "Yêu thích", "Playlist")
     var sortField by rememberSaveable { mutableIntStateOf(0) }
     var descending by rememberSaveable { mutableStateOf(false) }
     val fields = listOf("Tên bài hát", "Nghệ sĩ", "Album", "Thời lượng")
     val scope = rememberCoroutineScope()
     val searching = music.searching
     val list = rememberLazyListState()
-    LaunchedEffect(tab,group,filter,query,searching) { list.scrollToItem(0) }
-    BackHandler(enabled = activePage && (searching || group != null || filter.isNotEmpty())) {
+    LaunchedEffect(tab,group,filter,query,searching,sortField,descending) { list.scrollToItem(0) }
+    BackHandler(enabled = activePage && (searching || group != null || filter.isNotEmpty() || tab != 0)) {
         when {
             searching -> music.searching = false
             group != null -> group = null
-            else -> filter = ""
+            else -> { filter = ""; tab = 0 }
         }
     }
     val rows = remember(music.songs, music.favorites, music.playlist,filter,query,searching) {
@@ -167,35 +172,44 @@ internal fun MusicLibrary(music: LocalMusic, padding: PaddingValues, scroll: Scr
         if (filter == "Playlist") tracks else tracks.sortedWith(if (descending) ordering.reversed() else ordering)
     }
     val colors = MiuixTheme.colorScheme
-    ReaderPullToRefresh(scrollBehavior=scroll, busy=music.loading, enabled=music.granted,
-        headerInset=padding.calculateTopPadding(),onRefresh=music::refresh) {
-        val bar = if (visible.size >= 30) Modifier.verticalScrollBar(
-            adapter = rememberScrollBarAdapter(list),
-            trackPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = LocalBottomBarInset.current),
-        ) else Modifier
-        LazyColumn(state=list,modifier=Modifier.fillMaxSize().consumeWindowInsets(padding).then(bar),
-            contentPadding=PaddingValues(top=padding.calculateTopPadding(),bottom=LocalBottomBarInset.current+24.dp)) {
+    val shuffleRequest = music.shuffleRequest
+    LaunchedEffect(shuffleRequest, activePage) {
+        if (activePage && shuffleRequest > 0) {
+            music.shuffleRequest = 0
+            val shuffled = (if (tab != 0 && group == null) rows else visible).shuffled()
+            shuffled.firstOrNull()?.let { music.play(it, shuffled, open = false) }
+        }
+    }
+    val index = remember(visible, sortField, filter) {
+        val map = linkedMapOf<String, Int>()
+        if (sortField == 0 && filter != "Playlist") visible.forEachIndexed { i, song ->
+            map.putIfAbsent(musicInitial(song.title), i)
+        }
+        map
+    }
+    val headerCount = (if (music.granted) 0 else 1) + (if (searching || tab != 0 || filter.isNotEmpty()) 1 else 0)
+    val bottom = LocalBottomBarInset.current
+    val top = padding.calculateTopPadding()
+    Box(Modifier.fillMaxSize()) {
+    ReaderPullToRefresh(scrollBehavior = scroll, busy = music.loading, enabled = music.granted,
+        headerInset = top, onRefresh = music::refresh) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
+            contentPadding = PaddingValues(top = top, bottom = bottom + 24.dp)) {
             if (!music.granted) {
                 item {
                     ReaderBasicComponent(title="Chọn nhạc trên thiết bị",summary="Chạm để cấp quyền đọc âm thanh. Nhạc được phát trực tiếp trên máy.",
                         onClick={ ask.launch(audioPermission) })
                 }
             }
-            item {
-                ReaderFilterTabs(listOf("Bài hát","Album","Nghệ sĩ","Thư mục"),tab,
-                    { tab=it; group=null; filter="" },Modifier.padding(horizontal=ReaderPageGutter).fillMaxWidth(),minWidth=60.dp)
-                if (searching) ReaderThemedTextField(query,{ query=it },Modifier.fillMaxWidth().padding(16.dp),
-                    label="Tìm nhạc trên máy",singleLine=true)
-                Row(Modifier.padding(horizontal=ReaderPageGutter,vertical=14.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    for (label in listOf("Yêu thích","Playlist")) {
-                        Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                            .background(colors.primary.copy(alpha=if (filter==label) .18f else .065f))
-                            .readerPressClick(onClick={ filter=if(filter==label) "" else label;group=null;tab=0 })
-                            .padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
-                            if (label=="Playlist") Icon(ReaderIcons.Playlist,null) else Text("♥",color=colors.primary)
-                            Text(label,Modifier.padding(start=8.dp),maxLines=1)
-                        }
-                    }
+            if (searching || tab != 0 || filter.isNotEmpty()) item {
+                if (searching) ReaderThemedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp),
+                    label = "Tìm nhạc trên máy", singleLine = true)
+                if (tab != 0 || filter.isNotEmpty()) Row(Modifier.padding(horizontal = ReaderPageGutter),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    ReaderIconButton(onClick = {
+                        if (group != null) group = null else { tab = 0; filter = "" }
+                    }) { Icon(ReaderIcons.Back, "Trở lại") }
+                    Text(group ?: filter.ifEmpty { tabs[tab] }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (tab!=0 && group==null) {
@@ -206,44 +220,24 @@ internal fun MusicLibrary(music: LocalMusic, padding: PaddingValues, scroll: Scr
                         onClick={ group=name })
                 }
             } else {
-                item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal=ReaderPageGutter),verticalAlignment=Alignment.CenterVertically) {
-                        if (group!=null) ReaderIconButton(onClick={group=null}) { Icon(ReaderIcons.Back,"Trở lại") }
-                        Column(Modifier.weight(1f)) {
-                            Text(group ?: "${visible.size} bài hát", maxLines=1, overflow=TextOverflow.Ellipsis)
-                            if (group == null && filter != "Playlist") Text(fields[sortField],
-                                style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
-                        }
-                        if (visible.any { it.id == music.current?.id }) {
-                            ReaderIconButton(onClick = {
-                                val index = visible.indexOfFirst { it.id == music.current?.id }
-                                if (index >= 0) scope.launch { list.scrollToItem(index + if (music.granted) 2 else 3) }
-                            }) { Icon(ReaderIcons.SoundWave, "Đến bài đang phát") }
-                        }
-                        ReaderIconButton(enabled=visible.isNotEmpty(), onClick = {
-                            visible.firstOrNull()?.let { music.play(it, visible, open = false) }
-                        }) { Icon(ReaderIcons.MusicPlay, "Phát tất cả") }
-                        ReaderIconButton(enabled=visible.isNotEmpty(),onClick={
-                            val shuffled = visible.shuffled()
-                            shuffled.firstOrNull()?.let { music.play(it, shuffled, open = false) }
-                        }) {
-                            Icon(ReaderIcons.Sort1,"Phát ngẫu nhiên")
-                        }
-                        if (filter != "Playlist") ReaderIconButton(onClick = { sortMenu = true }) {
-                            Icon(ReaderIcons.Tune, "Sắp xếp bài hát")
-                        }
-                    }
-                }
                 items(visible, key = { it.id }, contentType = { "song" }) { song ->
                     Row(Modifier.fillMaxWidth().readerPressClick(onClick={music.play(song,visible,open=false)})
-                        .padding(horizontal=ReaderPageGutter,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                        AlbumArt(song,Modifier.size(48.dp),8.dp)
+                        .padding(start = 16.dp, end = 19.dp, top = 8.dp, bottom = 8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        AlbumArt(song,Modifier.size(48.dp),6.dp)
                         val active=music.current?.id==song.id
                         Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
                             Text(song.title,color=if(active) colors.primary else colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Text(listOf(song.artist, song.album).filter(String::isNotBlank).joinToString(" · "),
-                                style=MiuixTheme.textStyles.footnote2,color=colors.onSurfaceVariantSummary,
-                                maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val quality = musicQuality(song.filename, song.bitrate)
+                                if (quality != null) {
+                                    val ink = if (quality == "SQ") Color(0xFF8864D6) else colors.primary
+                                    Text(quality, Modifier.background(ink.copy(alpha = .15f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 4.dp), color = ink, fontSize = 10.sp)
+                                    Spacer(Modifier.width(5.dp))
+                                }
+                                Text(song.artist, style = MiuixTheme.textStyles.footnote2,
+                                    color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                         if(active && music.playing) Icon(ReaderIcons.SoundWave,"Đang phát",tint=colors.primary)
                         else if (song.duration > 0) Text(musicTime(song.duration),
@@ -258,13 +252,63 @@ internal fun MusicLibrary(music: LocalMusic, padding: PaddingValues, scroll: Scr
             }
         }
     }
-    ReaderBottomSheet(show = sortMenu, title = "Sắp xếp bài hát", onDismissRequest = { sortMenu = false }) {
-        fields.forEachIndexed { index, title ->
-            ReaderBasicComponent(title = title, summary = if (index == sortField) "Đang dùng" else null,
-                onClick = { sortField = index; sortMenu = false })
+        if (index.size > 1) {
+            Column(Modifier.align(Alignment.CenterEnd).padding(top = top, bottom = bottom)
+                .width(22.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                val positions = index.values.toList()
+                Column(Modifier.fillMaxWidth().heightIn(max = (index.size * 16).dp).fillMaxHeight()
+                    .pointerInput(positions, headerCount) {
+                        detectTapGestures { point ->
+                            val i = (point.y * positions.size / size.height).toInt().coerceIn(positions.indices)
+                            scope.launch { list.scrollToItem(positions[i] + headerCount) }
+                        }
+                    }.pointerInput(positions, headerCount) {
+                        var last = -1
+                        detectDragGestures(onDragStart = { last = -1 }) { change, _ ->
+                            change.consume()
+                            val i = (change.position.y * positions.size / size.height).toInt().coerceIn(positions.indices)
+                            if (i != last) scope.launch { list.scrollToItem(positions[i] + headerCount) }
+                            last = i
+                        }
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    index.keys.forEach { letter ->
+                        Text(letter, Modifier.weight(1f), fontSize = 10.sp, lineHeight = 11.sp,
+                            color = colors.onSurfaceVariantSummary)
+                    }
+                }
+            }
         }
-        ReaderBasicComponent(title = if (descending) "Thứ tự giảm dần" else "Thứ tự tăng dần",
-            onClick = { descending = !descending })
+        val currentIndex = remember(visible, music.current) { visible.indexOfFirst { it.id == music.current?.id } }
+        if (currentIndex >= 0) ReaderIconButton(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 26.dp, bottom = bottom + 10.dp),
+            backgroundColor = colors.surface.copy(alpha = .9f),
+            onClick = { scope.launch { list.animateScrollToItem(currentIndex + headerCount) } },
+        ) { Icon(ReaderIcons.SoundWave, "Đến bài đang phát") }
+    }
+    ReaderBottomSheet(show = activePage && music.libraryMenu, title = "Thư viện và sắp xếp",
+        onDismissRequest = { music.libraryMenu = false }) {
+        Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
+            ReaderBasicComponent(title = "Thêm tệp nhạc", onClick = {
+                music.libraryMenu = false
+                pickAudio.launch(arrayOf("*/*"))
+            })
+            ReaderBasicComponent(title = "Quét lại nhạc", onClick = { music.refresh(); music.libraryMenu = false })
+            tabs.forEachIndexed { i, name ->
+                ReaderBasicComponent(title = name, onClick = {
+                    group = null
+                    filter = if (i > 3) name else ""
+                    tab = if (i > 3) 0 else i
+                    music.libraryMenu = false
+                })
+            }
+            fields.forEachIndexed { i, title ->
+                ReaderBasicComponent(title = "Sắp theo " + title.lowercase(),
+                    summary = if (i == sortField) "Đang dùng" else null,
+                    onClick = { sortField = i; music.libraryMenu = false })
+            }
+            ReaderBasicComponent(title = if (descending) "Thứ tự giảm dần" else "Thứ tự tăng dần",
+                onClick = { descending = !descending })
+        }
     }
     ReaderBottomSheet(show=menu!=null,title=menu?.title.orEmpty(),onDismissRequest={menu=null}) {
         menu?.let { song ->
@@ -274,4 +318,20 @@ internal fun MusicLibrary(music: LocalMusic, padding: PaddingValues, scroll: Scr
                 onClick={music.toggleSaved(song,false);menu=null})
         }
     }
+}
+
+internal fun musicInitial(title: String): String {
+    val letter = java.text.Normalizer.normalize(title.trimStart(), java.text.Normalizer.Form.NFD)
+        .firstOrNull()?.uppercaseChar()
+    return when (letter) {
+        'Đ' -> "D"
+        in 'A'..'Z' -> letter.toString()
+        else -> "#"
+    }
+}
+
+internal fun musicQuality(filename: String, bitrate: Int): String? = when {
+    filename.substringAfterLast('.').lowercase() in setOf("flac", "alac") -> "SQ"
+    bitrate >= 256_000 -> "HQ"
+    else -> null
 }

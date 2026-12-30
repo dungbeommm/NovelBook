@@ -1045,7 +1045,7 @@ private fun ReaderTabs(
                             Tab.HOME -> "Trang chủ"
                             Tab.LIBRARY -> "Thư viện"
                             Tab.SETTINGS -> "Cài đặt"
-                            Tab.MUSIC -> "Âm nhạc"
+                            Tab.MUSIC -> "Bài hát"
                             Tab.VIDEO -> "Phim"
                             Tab.SEARCH -> "Tìm kiếm"
                         },
@@ -1053,6 +1053,9 @@ private fun ReaderTabs(
                             filmSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
+                        navigationIcon = {
+                            if (headerTab == Tab.MUSIC) MusicShuffleAction(vm.music)
+                        },
                         actions = {
                             when (headerTab) {
                                 Tab.MUSIC -> MusicActions(vm.music)
@@ -1220,23 +1223,16 @@ internal fun androidx.compose.ui.graphics.GraphicsLayerScope.playerPanelMotion(
     }
 }
 
+internal class PlayerPanelState(
+    val frame: Rect?, val travel: Float, val visible: Boolean, val morphing: Boolean,
+    val progress: () -> Float,
+)
+
 @Composable
-private fun ReaderPlayerLayer(
-    vm: PlayerViewModel,
-    ui: UiState,
-    reveal: PlayerRevealState,
-    swipeBack: Modifier,
-    artwork: Bitmap?,
-    selectedSentenceIndex: Int?,
-    onSelectSentence: (Int?) -> Unit,
-    backProgress: () -> Float?,
-) {
-    val story = ui.activeStory
-    val open = ui.isPlayerOpen && story != null
-    val widePlayer = useReaderWideLayout()
-    var viewport by remember { mutableStateOf<Rect?>(null) }
-    var fullCover by remember(story?.id) { mutableStateOf<Rect?>(null) }
-    var fullLabels by remember(story?.id) { mutableStateOf<Rect?>(null) }
+internal fun rememberPlayerPanel(
+    viewport: Rect?, reveal: PlayerRevealState, open: Boolean, ui: UiState,
+    backProgress: () -> Float? = { null },
+): PlayerPanelState {
     val host = viewport
     val dock = reveal.dockBounds
     val frame = if (host != null && dock != null && reveal.fromDock) {
@@ -1293,6 +1289,34 @@ private fun ReaderPlayerLayer(
         if (isClosedAtRest) reveal.fromDock = false
     }
 
+    return PlayerPanelState(frame, travel, layerVisible, morphing, readProgress)
+}
+
+@Composable
+private fun ReaderPlayerLayer(
+    vm: PlayerViewModel,
+    ui: UiState,
+    reveal: PlayerRevealState,
+    swipeBack: Modifier,
+    artwork: Bitmap?,
+    selectedSentenceIndex: Int?,
+    onSelectSentence: (Int?) -> Unit,
+    backProgress: () -> Float?,
+) {
+    val story = ui.activeStory
+    val open = ui.isPlayerOpen && story != null
+    val widePlayer = useReaderWideLayout()
+    var viewport by remember { mutableStateOf<Rect?>(null) }
+    var fullCover by remember(story?.id) { mutableStateOf<Rect?>(null) }
+    var fullLabels by remember(story?.id) { mutableStateOf<Rect?>(null) }
+    val host = viewport
+    val dock = reveal.dockBounds
+    val panel = rememberPlayerPanel(host, reveal, open, ui, backProgress)
+    val frame = panel.frame
+    val travel = panel.travel
+    val readProgress = panel.progress
+    val layerVisible = panel.visible
+    val morphing = panel.morphing
     Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
         if (layerVisible && story != null) {
             val panelModifier = Modifier.graphicsLayer {
@@ -1389,8 +1413,9 @@ private fun ReaderPlayerLayer(
 }
 
 @Composable
-private fun PlayerMorphOverlay(
-    story: com.novel.book.app.model.Story,
+internal fun PlayerMorphOverlay(
+    story: com.novel.book.app.model.Story? = null,
+    song: Song? = null,
     chapterTitle: String,
     host: Rect,
     dockCover: Rect?,
@@ -1426,9 +1451,7 @@ private fun PlayerMorphOverlay(
                     },
             )
         }
-        CoverArt(
-            story,
-            modifier = Modifier
+        val coverModifier = Modifier
                 .size(with(density) { baseW.toDp() }, with(density) { baseH.toDp() })
                 .graphicsLayer {
                     val p = readProgress().coerceIn(0f, 1f)
@@ -1444,16 +1467,15 @@ private fun PlayerMorphOverlay(
                         val startPx = 6.dp.toPx()
                         startPx + (curMin / 2f - startPx) * vf
                     } else {
-                        (6f + (if (lyrics) 6f else 18f) * p).dp.toPx()
+                        (6f + (if (song != null) 6f else if (lyrics) 6f else 18f) * p).dp.toPx()
                     }
                     val pct = (cornerPx / curMin * 100f).coerceIn(0f, 50f)
                     val step = (pct / 50f * 24f).roundToInt().coerceIn(0, 24)
                     shape = MORPH_CORNER_SHAPES[step]
                     clip = true
-                },
-            corner = 0.dp,
-            sizeHintPx = 640,
-        )
+                }
+        if (song != null) AlbumArt(song, coverModifier, 0.dp)
+        else CoverArt(requireNotNull(story), modifier = coverModifier, corner = 0.dp, sizeHintPx = 640)
     }
     if (dockLabels != null) {
         val targetLabels = fullLabels ?: dockLabels
@@ -1477,7 +1499,7 @@ private fun PlayerMorphOverlay(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                story.title,
+                song?.title ?: requireNotNull(story).title,
                 style = typography.title3,
                 color = MiuixTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
