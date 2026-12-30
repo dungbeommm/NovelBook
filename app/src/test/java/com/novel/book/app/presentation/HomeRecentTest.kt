@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import com.novel.book.app.model.placeholderStory
+import com.novel.book.app.presentation.screens.bannerStories
 import com.novel.book.app.presentation.screens.recentMovies
 import com.novel.book.app.presentation.screens.recentStories
 import com.novel.book.app.video.Title
@@ -9,6 +10,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HomeRecentTest {
+    @Test fun bannerUsesTheMostRecentReadOrListenAndNeverInventsMissingCards() {
+        val novel = placeholderStory.copy(id = "text", isComic = false, updatedAt = 1, lastListenedAt = 2)
+        val comic = novel.copy(id = "comic", isComic = true, updatedAt = 3, lastListenedAt = 0)
+        assertEquals(emptyList<String>(), bannerStories(null, null))
+        assertEquals(listOf(novel), bannerStories(novel, null))
+        assertEquals(listOf(comic), bannerStories(null, comic))
+        assertEquals(listOf(comic, novel), bannerStories(novel, comic))
+        val listened = novel.copy(lastListenedAt = 4)
+        assertEquals(listOf(listened, comic), bannerStories(listened, comic))
+    }
+
     @Test fun eachFormatGetsItsOwnLimitAndListeningTimeCounts() {
         val books = (1..9).map { placeholderStory.copy(id = "$it", updatedAt = it.toLong(), isComic = false) }
         val comic = books.first().copy(id = "comic", isComic = true)

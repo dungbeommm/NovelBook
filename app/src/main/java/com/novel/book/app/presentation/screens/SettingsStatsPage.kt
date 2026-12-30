@@ -46,7 +46,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.Store
-import com.novel.book.app.model.StoryCategory
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalContext
+import com.novel.book.app.presentation.MediaStats
+import com.novel.book.app.presentation.PlayedItem
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ChapterActivity
@@ -76,12 +79,24 @@ import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private data class ListeningRecord(val storyId: String, val timeMs: Long, val value: Long)
+internal data class ListeningRecord(val storyId: String, val timeMs: Long, val value: Long, val item: PlayedItem? = null)
+
+internal enum class StatsCategory(val label: String, val metrics: List<ListeningMetric>, val media: MediaStats? = null) {
+    TEXT("Truyện chữ", listOf(ListeningMetric.CHAPTERS, ListeningMetric.TIME)),
+    COMICS("Truyện tranh", listOf(ListeningMetric.CHAPTERS)),
+    FILM("Phim", listOf(ListeningMetric.WATCH, ListeningMetric.EPISODES), MediaStats.FILM),
+    MUSIC("Nhạc", listOf(ListeningMetric.TIME, ListeningMetric.SONGS), MediaStats.MUSIC),
+}
 
 internal enum class ListeningMetric(val label: String) {
-    CHAPTERS("Số chương"), TIME("Thời gian nghe");
+    CHAPTERS("Số chương"), TIME("Thời gian nghe"), WATCH("Thời gian xem"),
+    EPISODES("Số tập đã xem"), SONGS("Số bài đã phát");
+
+    val isTime get() = this == TIME || this == WATCH
 
     fun format(value: Long): String {
+        if (this == EPISODES) return "$value tập"
+        if (this == SONGS) return "$value bài"
         if (this == CHAPTERS) return "$value chương"
         if (value == 0L) return "0 phút"
         if (value < 60_000L) return "${(value / 1_000L).coerceAtLeast(1L)} giây"
@@ -97,14 +112,14 @@ internal enum class ListeningMetric(val label: String) {
 }
 
 @Composable
-internal fun ListeningMetricMenu(metric: ListeningMetric, onChange: (ListeningMetric) -> Unit) {
+internal fun ListeningMetricMenu(metric: ListeningMetric, options: List<ListeningMetric>, onChange: (ListeningMetric) -> Unit) {
     var open by remember { mutableStateOf(false) }
     ReaderOverflowMenu(
         description = "Chọn chỉ số thống kê",
         show = open,
         onShowChange = { open = it },
         triggerIcon = ReaderIcons.DigitalStatistics,
-        actions = ListeningMetric.entries.map { option ->
+        actions = options.map { option ->
             ReaderMenuAction(title = option.label, selected = option == metric) {
                 onChange(option)
             }
@@ -112,7 +127,7 @@ internal fun ListeningMetricMenu(metric: ListeningMetric, onChange: (ListeningMe
     )
 }
 
-private enum class ListeningPeriod(val label: String) {
+internal enum class ListeningPeriod(val label: String) {
     DAY("Ngày"), WEEK("Tuần"), MONTH("Tháng");
 
     fun start(date: LocalDate): LocalDate = when (this) {
@@ -130,41 +145,87 @@ private enum class ListeningPeriod(val label: String) {
 
 @Composable
 internal fun StatsFilterMenu(
-    comic: Boolean,
-    onCategoryChange: (StoryCategory) -> Unit,
+    category: StatsCategory,
+    onCategoryChange: (StatsCategory) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val category = if (comic) StoryCategory.COMICS else StoryCategory.TEXT
     ReaderOverflowMenu(
-        description = "Loại truyện thống kê · ${category.label}",
+        description = "Nội dung thống kê · ${category.label}",
         show = open,
         onShowChange = { open = it },
         triggerIcon = ReaderIcons.Tune,
-        actions = listOf(
-            ReaderMenuAction(StoryCategory.TEXT.label, selected = !comic) {
-                onCategoryChange(StoryCategory.TEXT)
-            },
-            ReaderMenuAction(StoryCategory.COMICS.label, selected = comic) {
-                onCategoryChange(StoryCategory.COMICS)
-            },
-        ),
+        actions = StatsCategory.entries.map { option ->
+            ReaderMenuAction(option.label, selected = option == category) { onCategoryChange(option) }
+        },
     )
 }
 
-private data class ListeningPeriodData(
+internal data class Ranking(val title: String, val author: String, val story: Story? = null)
+
+internal data class ListeningPeriodData(
     val counts: LongArray,
     val previousTotal: Long,
-    val ranked: List<Pair<Story, Long>>,
+    val ranked: List<Pair<Ranking, Long>>,
 )
+
+private fun ListeningPeriod.bucketCount(start: LocalDate) = when (this) {
+    ListeningPeriod.DAY -> 24
+    ListeningPeriod.WEEK -> 7
+    ListeningPeriod.MONTH -> start.lengthOfMonth()
+}
+
+internal fun listeningPeriodData(
+    entries: List<ListeningRecord>, period: ListeningPeriod, start: LocalDate, zone: ZoneId,
+    metric: ListeningMetric, storyItems: List<Story>,
+): ListeningPeriodData {
+    val bucketCount = period.bucketCount(start)
+    val end = period.shift(start, 1)
+    val previous = period.shift(start, -1)
+    val counts = LongArray(bucketCount)
+    val totalsByStory = mutableMapOf<String, Long>()
+    val currentIds = mutableSetOf<String>()
+    val previousIds = mutableSetOf<String>()
+    val mediaTitles = mutableMapOf<String, Ranking>()
+    var previousTotal = 0L
+    for (record in entries) {
+        val date = Instant.ofEpochMilli(record.timeMs).atZone(zone)
+        val day = date.toLocalDate()
+        if (day >= start && day < end) {
+            val item = record.item
+            if (item != null) {
+                if (!metric.isTime && !currentIds.add(item.id)) continue
+                mediaTitles[item.group] = Ranking(item.title, item.subtitle)
+            }
+            val slot = when (period) {
+                ListeningPeriod.DAY -> date.hour
+                ListeningPeriod.WEEK -> date.dayOfWeek.value - 1
+                ListeningPeriod.MONTH -> date.dayOfMonth - 1
+            }
+            counts[slot] += record.value
+            totalsByStory[record.storyId] = (totalsByStory[record.storyId] ?: 0) + record.value
+        } else if (day >= previous && day < start) {
+            if (metric.isTime || record.item == null || previousIds.add(record.item.id)) previousTotal += record.value
+        }
+    }
+    val stories = storyItems
+        .filterNot { it.id == placeholderStory.id }.associateBy { it.id }
+    val ranked = totalsByStory.entries.sortedByDescending { it.value }
+        .mapNotNull { (id, count) -> (mediaTitles[id] ?: stories[id]?.let { Ranking(it.title, it.author, it) })?.let { it to count } }
+        .take(10)
+    return ListeningPeriodData(counts, previousTotal, ranked)
+}
 
 @Composable
 internal fun SettingsStatsPage(
     ui: UiState,
     tracker: ListeningTimeTracker,
     metric: ListeningMetric,
-    comic: Boolean,
+    category: StatsCategory,
 ) {
-    val revision by tracker.revision.collectAsState()
+    val context = LocalContext.current
+    val comic = category == StatsCategory.COMICS
+    val media = category.media
+    val revision by (media?.revision ?: tracker.revision).collectAsState()
     val comicIds = remember(ui.historyItems, ui.libraryItems, ui.activeStory) {
         (ui.historyItems.asSequence() + ui.libraryItems.asSequence() + sequenceOf(ui.activeStory))
             .filterNotNull()
@@ -172,7 +233,8 @@ internal fun SettingsStatsPage(
             .map { it.id }
             .toSet()
     }
-    val chapterHistory by produceState<List<ChapterActivity>?>(null, ui.historyItems, ui.libraryItems, comicIds) {
+    val chapterHistory by produceState<List<ChapterActivity>?>(null, ui.historyItems, ui.libraryItems, comicIds, media) {
+        if (media != null) return@produceState
         value = withContext(Dispatchers.IO) {
             chapterActivity(Store.getAllChapterHistory(), comicIds)
         }
@@ -183,66 +245,45 @@ internal fun SettingsStatsPage(
             ?.map { ListeningRecord(it.storyId, it.timeMs, 1L) }
             ?.toList()
     }
-    val time by produceState<List<ListeningRecord>?>(null, revision, metric, comicIds) {
-        if (metric == ListeningMetric.TIME) {
-            value = withContext(Dispatchers.IO) {
-                tracker.read().filterNot { it.storyId in comicIds }
-                    .map { ListeningRecord(it.storyId, it.hourStartMs, it.durationMs) }
+    val playback by key(metric, media) {
+        produceState<List<ListeningRecord>?>(null, revision, comicIds) {
+            if (media != null) {
+                value = withContext(Dispatchers.IO) {
+                    media.read(context).sortedBy { it.start }.map {
+                        ListeningRecord(it.item.group, it.start, if (metric.isTime) it.duration else 1L, it.item)
+                    }
+                }
+            } else if (metric.isTime) {
+                value = withContext(Dispatchers.IO) {
+                    tracker.read().filterNot { it.storyId in comicIds }
+                        .map { ListeningRecord(it.storyId, it.hourStartMs, it.durationMs) }
+                }
             }
         }
     }
-    val records = if (metric == ListeningMetric.TIME) time else chapters
+    val records = if (metric == ListeningMetric.CHAPTERS) chapters else playback
     var period by rememberSaveable { mutableStateOf(ListeningPeriod.DAY) }
     var offset by rememberSaveable(period) { mutableIntStateOf(0) }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val start = period.shift(period.start(today), offset.toLong())
-    val end = period.shift(start, 1)
-    val previous = period.shift(start, -1)
     val dateFormat = remember { DateTimeFormatter.ofPattern("dd/MM") }
     val monthFormat = remember { DateTimeFormatter.ofPattern("MM/yyyy") }
     val dayFormat = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
     val label = when (period) {
         ListeningPeriod.DAY -> if (offset == 0) "Hôm nay" else start.format(dayFormat)
-        ListeningPeriod.WEEK -> "${start.format(dateFormat)} – ${end.minusDays(1).format(dateFormat)}"
+        ListeningPeriod.WEEK -> "${start.format(dateFormat)} – ${start.plusDays(6).format(dateFormat)}"
         ListeningPeriod.MONTH -> "Tháng ${start.format(monthFormat)}"
     }
 
-    val bucketCount = when (period) {
-        ListeningPeriod.DAY -> 24
-        ListeningPeriod.WEEK -> 7
-        ListeningPeriod.MONTH -> start.lengthOfMonth()
-    }
-    val periodData by produceState<ListeningPeriodData?>(
-        null, records, zone, start, end, previous, period, ui.historyItems, ui.libraryItems,
-    ) {
-        value = null
-        val entries = records ?: return@produceState
-        value = withContext(Dispatchers.Default) {
-            val counts = LongArray(bucketCount)
-            val totalsByStory = mutableMapOf<String, Long>()
-            var previousTotal = 0L
-            for (record in entries) {
-                val date = Instant.ofEpochMilli(record.timeMs).atZone(zone)
-                val day = date.toLocalDate()
-                if (day >= start && day < end) {
-                    val slot = when (period) {
-                        ListeningPeriod.DAY -> date.hour
-                        ListeningPeriod.WEEK -> date.dayOfWeek.value - 1
-                        ListeningPeriod.MONTH -> date.dayOfMonth - 1
-                    }
-                    counts[slot] += record.value
-                    totalsByStory[record.storyId] = (totalsByStory[record.storyId] ?: 0) + record.value
-                } else if (day >= previous && day < start) {
-                    previousTotal += record.value
-                }
+    val bucketCount = period.bucketCount(start)
+    val periodData by key(category, metric, start, period) {
+        produceState<ListeningPeriodData?>(null, records, zone, ui.historyItems, ui.libraryItems) {
+            val entries = records ?: return@produceState
+            value = withContext(Dispatchers.Default) {
+                listeningPeriodData(entries, period, start, zone, metric,
+                    if (media == null) ui.libraryItems + ui.historyItems else emptyList())
             }
-            val stories = (ui.libraryItems + ui.historyItems)
-                .filterNot { it.id == placeholderStory.id }.associateBy { it.id }
-            val ranked = totalsByStory.entries.sortedByDescending { it.value }
-                .mapNotNull { (id, count) -> stories[id]?.let { it to count } }
-                .take(10)
-            ListeningPeriodData(counts, previousTotal, ranked)
         }
     }
     val counts = periodData?.counts ?: remember(bucketCount) { LongArray(bucketCount) }
@@ -317,7 +358,10 @@ internal fun SettingsStatsPage(
                     ChapterListeningChart(counts, period, start, dateFormat, metric)
                     Text(
                         when {
-                            metric == ListeningMetric.TIME -> "Thời gian phát truyện chữ được ghi trên thiết bị này."
+                            metric == ListeningMetric.EPISODES -> "Mỗi tập chỉ tính một lần trong kỳ, vào giờ xem đầu tiên."
+                            metric == ListeningMetric.SONGS -> "Mỗi bài chỉ tính một lần trong kỳ, vào giờ phát đầu tiên."
+                            media != null -> "Chỉ tính thời gian thực phát trên thiết bị này."
+                            metric.isTime -> "Thời gian phát truyện chữ được ghi trên thiết bị này."
                             comic -> "Tính theo lần đọc gần nhất được lưu của mỗi chương."
                             else -> "Tính theo lần nghe gần nhất được lưu của mỗi chương."
                         },
@@ -330,15 +374,23 @@ internal fun SettingsStatsPage(
         if (records != null) {
             item("story_rankings") {
                 Column {
-                    SettingsSubHeader("Theo truyện")
+                    val noun = when (media) {
+                        MediaStats.FILM -> "phim"
+                        MediaStats.MUSIC -> "bài hát"
+                        null -> "truyện"
+                    }
+                    SettingsSubHeader("Theo $noun")
                     SettingsPreferenceGroup {
                         if (ranked.isEmpty()) {
-                            BasicComponent(title = "Chưa có truyện trong kỳ này")
+                            BasicComponent(title = "Chưa có $noun trong kỳ này")
                         }
                         ranked.forEach { (story, count) ->
                             BasicComponent(
                                 startAction = {
-                                    CoverArt(story, modifier = Modifier.size(width = 40.dp, height = 50.dp), corner = 8.dp)
+                                    if (story.story != null) {
+                                        CoverArt(story.story, modifier = Modifier.size(width = 40.dp, height = 50.dp), corner = 8.dp)
+                                    } else Icon(if (media == MediaStats.FILM) ReaderIcons.Movie else ReaderIcons.Music1,
+                                        null, Modifier.size(36.dp), tint = cs.primary)
                                 },
                                 endActions = {
                                     Text(metric.format(count), color = cs.onSurfaceVariantActions, style = MiuixTheme.textStyles.body2)
@@ -379,7 +431,7 @@ private fun ChapterListeningChart(
     metric: ListeningMetric,
 ) {
     val cs = MiuixTheme.colorScheme
-    val floor = if (metric == ListeningMetric.TIME) 2_000L else 2L
+    val floor = if (metric.isTime) 2_000L else 2L
     val max = maxOf(floor, counts.maxOrNull() ?: 0L)
     val activeDays = counts.count { it > 0L }
     val average = if (period != ListeningPeriod.DAY && activeDays > 1) counts.sum().toFloat() / activeDays else null
@@ -404,7 +456,7 @@ private fun ChapterListeningChart(
     }
     val yTicks = remember(max, metric, measurer, axisStyle) {
         listOf(max, max / 2, 0L).map {
-            val title = if (metric == ListeningMetric.TIME) metric.format(it) else it.toString()
+            val title = if (metric.isTime) metric.format(it) else it.toString()
             it to measurer.measure(title, axisStyle)
         }
     }

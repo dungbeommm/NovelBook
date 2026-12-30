@@ -6,6 +6,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicTest {
+    @Test fun permissionPromptOnlyBlocksDeviceMusicWithoutAccess() {
+        assertEquals(MusicAccess.REQUEST, musicAccess(false, false, false))
+        assertEquals(MusicAccess.SETTINGS, musicAccess(false, true, false))
+        assertEquals(MusicAccess.LIBRARY, musicAccess(true, true, false))
+        assertEquals(MusicAccess.LIBRARY, musicAccess(true, false, false))
+        assertEquals(MusicAccess.LIBRARY, musicAccess(false, true, true))
+    }
+
+    @Test fun recentCardNeverPausesAnActiveOrBufferingSong() {
+        assertFalse(needsMusicResume(true, Player.STATE_READY))
+        assertFalse(needsMusicResume(true, Player.STATE_BUFFERING))
+        assertTrue(needsMusicResume(false, Player.STATE_READY))
+        assertTrue(needsMusicResume(false, Player.STATE_BUFFERING))
+        assertTrue(needsMusicResume(true, Player.STATE_ENDED))
+        assertTrue(needsMusicResume(true, Player.STATE_IDLE))
+    }
+
     @Test fun sustainedWordsGlowOnlyWithNativeTiming() {
         assertFalse(lyricWordEffects("ngân", 999).glow)
         assertTrue(lyricWordEffects("ngân", 1200).glow)

@@ -74,7 +74,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.Tab
@@ -522,9 +521,8 @@ internal fun SettingsScreen(
                     SettingsVoiceApiPage(vm, ui, onBack = navigateBack, navigationEnabled = canNavigate && foregroundRoute)
                     return@CompositionLocalProvider
                 }
-                var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
-                var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
-                val comicStats = statsCategory == StoryCategory.COMICS
+                var statsCategory by rememberSaveable { mutableStateOf(StatsCategory.TEXT) }
+                var listeningMetric by rememberSaveable(statsCategory) { mutableStateOf(statsCategory.metrics.first()) }
                 var showStorageReminder by rememberSaveable { mutableStateOf(false) }
                 val showColorfulBg = route == SettingsRoute.UPDATE
                 val settingsVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
@@ -562,9 +560,9 @@ internal fun SettingsScreen(
                             )
                         }
                         if (route == SettingsRoute.STATS) {
-                            if (!comicStats) ListeningMetricMenu(listeningMetric) { listeningMetric = it }
+                            if (statsCategory.metrics.size > 1) ListeningMetricMenu(listeningMetric, statsCategory.metrics) { listeningMetric = it }
                             StatsFilterMenu(
-                                comic = comicStats,
+                                category = statsCategory,
                                 onCategoryChange = { statsCategory = it },
                             )
                         }
@@ -618,8 +616,8 @@ internal fun SettingsScreen(
                         SettingsRoute.STATS -> SettingsStatsPage(
                             ui = ui,
                             tracker = vm.listeningTime,
-                            metric = if (comicStats) ListeningMetric.CHAPTERS else listeningMetric,
-                            comic = comicStats,
+                            metric = listeningMetric,
+                            category = statsCategory,
                         )
                         SettingsRoute.STORAGE -> SettingsStoragePage(
                             vm = vm,

@@ -15,8 +15,8 @@ internal data class ListeningTimeBucket(
 )
 
 /** Receives samples on the player's main-thread ticker, including background playback. */
-internal class ListeningTimeTracker(context: Context) {
-    private val preferences = context.getSharedPreferences("listening_time", Context.MODE_PRIVATE)
+internal class ListeningTimeTracker(context: Context, file: String = "listening_time") {
+    private val preferences = context.getSharedPreferences(file, Context.MODE_PRIVATE)
     private val pending = mutableMapOf<String, Long>()
     private val updates = MutableStateFlow(0L)
     val revision = updates.asStateFlow()
@@ -49,6 +49,11 @@ internal class ListeningTimeTracker(context: Context) {
     fun pause() {
         previous = null
         if (pending.isNotEmpty()) save()
+    }
+
+    fun record(id: String, startMs: Long, durationMs: Long) {
+        addDuration(id, startMs, durationMs)
+        save()
     }
 
     private fun addDuration(storyId: String, startMs: Long, durationMs: Long) {

@@ -1,6 +1,19 @@
 package com.novel.book.app.presentation
 
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import coil.request.ImageRequest
 import android.widget.Toast
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextAlign
+import androidx.core.app.ActivityCompat
+import com.novel.book.app.presentation.screens.findActivity
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import android.media.MediaMetadataRetriever
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
@@ -139,17 +152,17 @@ internal fun MusicHeader(music: LocalMusic, header: ReaderSearchHeaderState) {
 }
 
 @Composable
-internal fun AlbumArt(song: Song, modifier: Modifier, corner: androidx.compose.ui.unit.Dp = 10.dp) {
+internal fun AlbumArt(
+    song: Song, modifier: Modifier, corner: androidx.compose.ui.unit.Dp = 10.dp,
+    onArtwork: ((Bitmap) -> Unit)? = null,
+) {
     val colors = MiuixTheme.colorScheme
     Box(modifier.clip(RoundedCornerShape(corner)).background(colors.primary.copy(alpha=.12f)),
         contentAlignment = Alignment.Center) {
         Icon(ReaderIcons.Audio,null,Modifier.fillMaxSize(.42f),tint=colors.primary)
         val context = LocalContext.current
         var readEmbedded by remember(song.id, song.artwork) { mutableStateOf(song.artwork.isBlank()) }
-        if (!readEmbedded) {
-            AsyncImage(model = song.artwork, contentDescription = null, modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop, onError = { readEmbedded = true })
-        } else key(song.id) {
+        val data: Any? = if (!readEmbedded) song.artwork else key(song.id) {
             val image by produceState<ByteArray?>(null) {
                 value = withContext(Dispatchers.IO) {
                     runCatching {
@@ -163,8 +176,18 @@ internal fun AlbumArt(song: Song, modifier: Modifier, corner: androidx.compose.u
                     }.getOrNull()
                 }
             }
-            if (image != null) AsyncImage(model = image, contentDescription = null,
-                modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            image
+        }
+        if (data != null) {
+            val model = remember(data, onArtwork != null, context) {
+                if (onArtwork == null) data
+                else ImageRequest.Builder(context).data(data).size(256).allowHardware(false).build()
+            }
+            AsyncImage(model = model, contentDescription = null, modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop, onError = { readEmbedded = true },
+                onSuccess = { result ->
+                    (result.result.drawable as? BitmapDrawable)?.bitmap?.let { onArtwork?.invoke(it) }
+                })
         }
     }
 }
@@ -272,12 +295,19 @@ internal fun sortMusic(tracks: List<Song>, sort: MusicSort, descending: Boolean)
     return tracks.sortedWith(if (descending) comparator.reversed() else comparator)
 }
 
+internal enum class MusicAccess { REQUEST, SETTINGS, LIBRARY }
+
+internal fun musicAccess(granted: Boolean, deniedPermanently: Boolean, importedOnly: Boolean): MusicAccess = when {
+    granted || importedOnly -> MusicAccess.LIBRARY
+    deniedPermanently -> MusicAccess.SETTINGS
+    else -> MusicAccess.REQUEST
+}
+
 @Composable
 internal fun MusicLibrary(
     music: LocalMusic, padding: PaddingValues, header: ReaderSearchHeaderState,
     list: LazyListState, activePage: Boolean,
 ) {
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { music.refresh() }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val category = music.category
@@ -287,14 +317,64 @@ internal fun MusicLibrary(
     val sort = if (grouping) music.groupSort else music.songSort
     val descending = music.descending
     val colors = MiuixTheme.colorScheme
+    var importedOnly by rememberSaveable(music.granted) { mutableStateOf(false) }
+    var deniedPermanently by rememberSaveable(music.granted) { mutableStateOf(false) }
+    val access = musicAccess(music.granted, deniedPermanently, importedOnly && music.songs.isNotEmpty())
     LaunchedEffect(category, group, query, sort, descending) { list.scrollToItem(0) }
     BackHandler(activePage && !music.expanded && !music.queueVisible &&
-        (header.isSearching || query.isNotEmpty() || group != null)) {
+        (header.isSearching || query.isNotEmpty() || group != null || importedOnly)) {
         when {
             header.isSearching -> { header.close(); focus.clearFocus(force = true) }
             query.isNotEmpty() -> music.query = ""
-            else -> music.group = null
+            group != null -> music.group = null
+            else -> importedOnly = false
         }
+    }
+    val bottom = LocalBottomBarInset.current
+    val top = padding.calculateTopPadding()
+    if (access != MusicAccess.LIBRARY) {
+        val context = LocalContext.current
+        val settings = access == MusicAccess.SETTINGS
+        val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            deniedPermanently = !granted && context.findActivity()?.let {
+                !ActivityCompat.shouldShowRequestPermissionRationale(it, audioPermission)
+            } == true
+            music.refresh()
+        }
+        Column(
+            Modifier.fillMaxSize().padding(top = top, bottom = bottom)
+                .verticalScroll(rememberScrollState()).padding(horizontal = ReaderPageGutter, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(ReaderIcons.Folder, null, Modifier.size(56.dp), colors.primary)
+            Spacer(Modifier.height(16.dp))
+            Text("Truy cập nhạc", style = MiuixTheme.textStyles.title3)
+            Spacer(Modifier.height(8.dp))
+            Text("Cho phép NovelBook truy cập tệp âm thanh để hiển thị nhạc có trên thiết bị.",
+                Modifier.widthIn(max = 320.dp), textAlign = TextAlign.Center,
+                style = MiuixTheme.textStyles.body2, color = colors.onSurfaceVariantSummary)
+            if (settings) {
+                Text("Trong Cài đặt, chọn Quyền rồi cho phép truy cập nhạc và âm thanh.",
+                    Modifier.widthIn(max = 320.dp).padding(top = 8.dp), textAlign = TextAlign.Center,
+                    style = MiuixTheme.textStyles.footnote1)
+            }
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = {
+                if (!settings) ask.launch(audioPermission)
+                else runCatching {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        "package:${context.packageName}".toUri()))
+                }.onFailure { Toast.makeText(context, "Hãy mở Cài đặt ứng dụng NovelBook", Toast.LENGTH_LONG).show() }
+            }, colors = ButtonDefaults.buttonColorsPrimary()) {
+                Text(if (settings) "Mở Cài đặt" else "Cấp quyền")
+            }
+            // Files chosen through Android's document picker have their own URI grants.
+            if (music.songs.isNotEmpty()) {
+                ReaderTextButton("Xem tệp đã thêm", { importedOnly = true }, Modifier.padding(top = 8.dp))
+            }
+        }
+        return
     }
     val rows = remember(music.songs, query) {
         if (query.isEmpty()) music.songs else music.songs.filter {
@@ -341,18 +421,12 @@ internal fun MusicLibrary(
         }
         map
     }
-    val headerCount = (if (music.granted) 0 else 1) + (if (group == null) 0 else 1)
-    val bottom = LocalBottomBarInset.current
-    val top = padding.calculateTopPadding()
+    val headerCount = if (group == null) 0 else 1
     Box(Modifier.fillMaxSize()) {
         ReaderPullToRefresh(scrollBehavior = header.scrollBehavior, busy = music.loading, enabled = music.granted,
             headerInset = top, onRefresh = music::refresh) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
                 contentPadding = PaddingValues(top = top, bottom = bottom + 24.dp)) {
-                if (!music.granted) item {
-                    ReaderBasicComponent(title = "Chọn nhạc trên thiết bị", summary = "Chạm để cấp quyền đọc âm thanh",
-                        onClick = { ask.launch(audioPermission) })
-                }
                 if (group != null) item {
                     Row(Modifier.padding(horizontal = ReaderPageGutter), verticalAlignment = Alignment.CenterVertically) {
                         ReaderIconButton(onClick = { music.group = null }) { Icon(ReaderIcons.Back, "Trở lại") }
@@ -399,7 +473,7 @@ internal fun MusicLibrary(
                         }
                     }
                 }
-                if (visible.isEmpty() && (!grouping || names.isEmpty()) && !music.loading) item {
+                if (music.granted && visible.isEmpty() && (!grouping || names.isEmpty()) && !music.loading) item {
                     Text("Không tìm thấy bài hát", Modifier.padding(20.dp))
                 }
             }

@@ -724,8 +724,10 @@ fun PlayerViewModel.refreshStatsAndStorage() {
         val webBytes = webCacheBytes +
             (ctx.filesDir.parentFile?.let { directorySizeBytes(File(it, "app_webview")) } ?: 0L)
         val dbBytes = directorySizeBytes(Config.dataDir)
+        // Device audio belongs to the user. Only private files participate in the app quota.
         val musicBytes = directorySizeBytes(File(ctx.filesDir, "local_music_lyrics")) +
-            File(ctx.applicationInfo.dataDir, "shared_prefs/local_music_v1.xml").length()
+            File(ctx.applicationInfo.dataDir, "shared_prefs/local_music_v1.xml").length() +
+            File(ctx.applicationInfo.dataDir, "shared_prefs/${MediaStats.MUSIC.file}.xml").length()
         val driveBytes = st.driveBackups.sumOf { it.sizeBytes.coerceAtLeast(0L) }
 
         updateUiState { cur ->

@@ -3,6 +3,11 @@ package com.novel.book.app.presentation.screens
 import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import com.novel.book.app.presentation.components.readerPressClick
 import com.novel.book.app.presentation.AlbumArt
+import com.novel.book.app.presentation.Song
+import com.novel.book.app.presentation.components.PlayerBackdrop
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import com.novel.book.app.presentation.musicTime
 import com.novel.book.app.video.VideoCover
 import com.novel.book.app.video.timestamp
@@ -172,6 +177,8 @@ internal fun HomeScreen(
         }
     }
     var showRecommendationSettings by rememberSaveable { mutableStateOf(false) }
+    val banner = remember(novels, comicsHistory) { bannerStories(novels.firstOrNull(), comicsHistory.firstOrNull()) }
+    val homeList = remember { LazyListState() }
     val audio = suggestions.audio
     val comics = suggestions.comics
     val reportHomeReady = LocalHomeLaunchReady.current
@@ -194,7 +201,7 @@ internal fun HomeScreen(
         },
     ) {
         LazyColumn(
-            state = remember { androidx.compose.foundation.lazy.LazyListState() },
+            state = homeList,
             modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding() + 4.dp,
@@ -206,9 +213,7 @@ internal fun HomeScreen(
             // the first recommendation and positions a late-arriving banner above the viewport.
             item(key = "home_top") {
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    resumeStories.firstOrNull()?.let { first ->
-                        ResumeBanner(first, ui) { vm.openPlayer(first) }
-                    }
+                    ResumeBanner(banner, recentMusic.firstOrNull(), vm, ui, homeList)
                     HomeRecommendations(
                         title = "Đề xuất truyện audio",
                         hasSource = audio.hasSource,
@@ -589,35 +594,109 @@ internal fun BoxScope.GradientCoverArtwork(
     Spacer(Modifier.matchParentSize().background(shade))
 }
 
+internal fun bannerStories(novel: Story?, comic: Story?): List<Story> =
+    listOfNotNull(novel, comic).sortedByDescending { maxOf(it.updatedAt, it.lastListenedAt) }
+
 @Composable
-private fun ResumeBanner(story: Story, ui: UiState, onOpen: () -> Unit) {
-    val ratio = story.progress.coerceIn(0f, 1f)
-    val reading = story.isComic || story.readText
-    val playing = !reading && ui.activeStory?.id == story.id && ui.isPlaying
-    Box(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)
-        .clip(RoundedCornerShape(22.dp)).readerPressClick(onClick = onOpen)) {
-        GradientCoverArtwork(clearUntil = .39f) { modifier ->
-            CoverArt(story, modifier = modifier, corner = 0.dp, sizeHintPx = 860)
+private fun ResumeBanner(
+    stories: List<Story>, song: Song?, vm: PlayerViewModel, ui: UiState, list: LazyListState,
+) {
+    val first = stories.firstOrNull()
+    val second = stories.getOrNull(1)
+    if (first == null && song == null) return
+    val gap = 8.dp
+    val open: (Story) -> Unit = { story ->
+        vm.openPlayer(story)
+        if (!story.isComic && !story.readText && ui.activeStory?.id == story.id && !ui.isTextReader)
+            vm.togglePlayIfPaused()
+    }
+    BoxWithConstraints(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)) {
+        val height = maxHeight
+        val split = first != null && (second != null || song != null)
+        val story = if (split) second else first
+        val bannerPx = constraints.maxHeight
+        val visible by remember(list, bannerPx) {
+            derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < bannerPx }
         }
-        Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 14.dp)) {
-                Text(if (reading) "Đọc tiếp" else if (playing) "Đang nghe" else "Nghe tiếp",
-                    color = Color.White.copy(alpha = .86f), style = MiuixTheme.textStyles.footnote2)
-                Text(story.title, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.SemiBold, color = Color.White,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("Chương ${story.currentChapter} · ${(ratio * 100).toInt()}%", color = Color.White,
-                    style = MiuixTheme.textStyles.footnote2)
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth(.84f).height(4.dp)
-                    .clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = .28f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(Color.White))
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            if (split) {
+                var caption by remember(first.id) { mutableIntStateOf(0) }
+                Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true)
+                    .clip(RoundedCornerShape(18.dp)).readerPressClick { open(first) }) {
+                    GradientCoverArtwork(coverClearFraction(bannerPx, caption)) { modifier ->
+                        CoverArt(first, modifier = modifier, corner = 0.dp, sizeHintPx = 560)
+                    }
+                    BannerCaption(first, true, height < 180.dp,
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth().onSizeChanged { caption = it.height })
                 }
             }
-            Box(Modifier.size(40.dp).background(Color.White.copy(alpha = .22f), RoundedCornerShape(22.dp)),
-                contentAlignment = Alignment.Center) {
-                if (reading) Icon(ReaderIcons.Book, "Đọc tiếp", tint = Color.White)
-                else ReaderPlayPauseIcon(playing = false, buffering = false, smooth = ui.smoothAnimations,
-                    iconSize = 22.dp, tint = Color.White, describeAction = true)
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                if (story != null) {
+                    Card(modifier = Modifier.fillMaxWidth().weight(2f), insideMargin = PaddingValues(0.dp),
+                        cornerRadius = 18.dp, onClick = { open(story) }) {
+                        Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CoverArt(story, modifier = Modifier.widthIn(max = height * .34f)
+                                .aspectRatio(2f / 3f, matchHeightConstraintsFirst = true),
+                                corner = 10.dp, sizeHintPx = 360)
+                            BannerCaption(story, false, height < 180.dp, Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                }
+                if (song != null) key(song.id, song.artwork) {
+                    var art by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+                    val colors = MiuixTheme.colorScheme
+                    val showBackdrop = visible && ui.currentTab == Tab.HOME && !ui.isPlayerOpen &&
+                        !ui.storyDetail.isOpen && !vm.music.expanded && ui.standaloneSettingsRoute == null
+                    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(colors.surfaceContainer).readerPressClick(onClickLabel = "Phát nhạc") {
+                            vm.music.playRecent(song)
+                        }) {
+                        if (art != null && showBackdrop) {
+                            PlayerBackdrop(art, ui.playerBackdropStyle, animate = false, flowPlaying = false,
+                                modifier = Modifier.matchParentSize())
+                            Spacer(Modifier.matchParentSize().background(Color.Black.copy(alpha = .55f)))
+                        }
+                        val ink = if (art != null && showBackdrop) Color.White else colors.onSurface
+                        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = if (height < 180.dp) 3.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AlbumArt(song, Modifier.widthIn(max = height * .42f).aspectRatio(1f, matchHeightConstraintsFirst = true), 10.dp) { art = it }
+                            Column(Modifier.weight(1f)) {
+                                Text(song.title, style = MiuixTheme.textStyles.body2, color = ink,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(song.artist, style = MiuixTheme.textStyles.footnote2, color = ink.copy(alpha = .88f),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun BannerCaption(story: Story, portrait: Boolean, small: Boolean, modifier: Modifier) {
+    val reading = story.isComic || story.readText
+    val ink = if (portrait) Color.White else MiuixTheme.colorScheme.onSurface
+    val action = if (reading) "Đọc tiếp" else "Nghe tiếp"
+    val progress = (story.progress.coerceIn(0f, 1f) * 100).toInt()
+    val styles = MiuixTheme.textStyles
+    BoxWithConstraints(modifier.padding(start = 8.dp, end = if (portrait) 8.dp else 0.dp, bottom = if (portrait) 8.dp else 0.dp)) {
+        val labelWidth = if (portrait) maxWidth else maxWidth - 28.dp
+        val chapter = if (labelWidth < 118.dp || story.currentChapter > 999) "Ch." else "Chương"
+        val narrow = labelWidth < 88.dp
+        val metadata = if (narrow) "$chapter ${story.currentChapter}\n$progress%" else "$chapter ${story.currentChapter} · $progress%"
+        Column(Modifier.align(Alignment.CenterStart)) {
+            Text(action, style = styles.footnote2, color = ink.copy(alpha = .88f), maxLines = 1)
+            Text(story.title, Modifier.padding(end = if (portrait) 28.dp else 0.dp),
+                style = styles.body2, fontWeight = FontWeight.SemiBold, color = ink,
+                maxLines = if (small || narrow) 1 else 2, overflow = TextOverflow.Ellipsis)
+            Text(metadata, Modifier.padding(end = if (portrait) 0.dp else 28.dp),
+                style = styles.footnote2, color = ink, maxLines = if (narrow) 2 else 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(Modifier.align(if (portrait) Alignment.CenterEnd else Alignment.BottomEnd)
+            .size(26.dp).background(ink.copy(alpha = .16f), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+            Icon(if (reading) ReaderIcons.Book else ReaderIcons.Play, null, Modifier.size(16.dp), tint = ink)
         }
     }
 }
