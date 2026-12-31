@@ -25,9 +25,6 @@ internal data class ShelfData(val saved: List<Watch> = emptyList(), val history:
 internal class VideoLibrary {
     companion object {
         private val writes = Dispatchers.IO.limitedParallelism(1)
-        // Playback and browsing have separate ViewModels but share this serialized writer.
-        @Volatile var revision = 0L
-            private set
     }
 
     suspend fun read(context: Context): ShelfData = withContext(writes) {
@@ -97,7 +94,6 @@ internal class VideoLibrary {
                 }
                 prefs.edit().putString(key, json.toString()).apply()
             }
-            revision++
         }
     }
 }

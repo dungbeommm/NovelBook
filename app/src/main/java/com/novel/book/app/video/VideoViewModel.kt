@@ -271,14 +271,11 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         categoryJob = null
         val requestedSource = source ?: ui.browserPage().source
         ui = VideoState(shelf = shelf)
-        val stamp = ShelfStamp()
-        loadedShelf = null
         load({ open(source, shelf, titleId, episodeId) }, {
             NovelBookExtensionStore.init(getApplication<Application>())
             NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, filmSourceLabel(it.metadata.name)) } to
                 library.read(getApplication<Application>())
         }) { (sources, data) ->
-            loadedShelf = stamp
             val selected = sources.firstOrNull { it.id == requestedSource } ?: sources.firstOrNull()
             ui = ui.copy(sources = sources, source = selected?.id.orEmpty(), library = data)
             if (titleId != null && source != null) {
@@ -289,23 +286,9 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
 
     // Re-read only the source index and shelves after returning from playback or
     // extension settings. Do not interrupt a selected film or pending query.
-    private class ShelfStamp {
-        private val installed = NovelBookExtensionStore.allExtensions()
-        private val revision = VideoLibrary.revision
-        fun current() = revision == VideoLibrary.revision && installed === NovelBookExtensionStore.allExtensions()
-    }
-
-    private var loadedShelf: ShelfStamp? = null
     private var shelfRefresh: Job? = null
-
-    fun activateShelf() {
-        if (shelfRefresh?.isActive == true || loadedShelf?.current() == true) return
-        if (ui == VideoState()) open(null, VideoShelf.HOME) else refreshShelf()
-    }
-
     fun refreshShelf() {
         shelfRefresh?.cancel()
-        val stamp = ShelfStamp()
         shelfRefresh = viewModelScope.launch {
             val result = try { withContext(Dispatchers.IO) {
                 NovelBookExtensionStore.init(getApplication<Application>())
@@ -313,7 +296,6 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
                     library.read(getApplication<Application>())
             } } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { return@launch }
             val (sources, data) = result
-            loadedShelf = stamp
             val selected = sources.firstOrNull { it.id == ui.source }
             val hadSource = ui.source.isNotBlank()
             ui = ui.copy(sources = sources, library = data)

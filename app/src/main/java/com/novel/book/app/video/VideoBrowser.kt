@@ -175,7 +175,8 @@ internal fun VideoTab(
     LifecycleResumeEffect(active) {
         val job = if (active) scope.launch {
             snapshotFlow { isSettled }.first { it }
-            vm.activateShelf()
+            if (vm.state.value == VideoState()) vm.open(null, VideoShelf.HOME)
+            else vm.refreshShelf()
         } else null
         onPauseOrDispose { job?.cancel() }
     }

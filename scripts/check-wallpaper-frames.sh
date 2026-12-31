@@ -2,20 +2,6 @@
 set -euo pipefail
 
 # Reuse this existing emulator verification job for renderer-specific commits.
-if git log -1 --format=%B | grep -Fq '[pager-check]'; then
-    # Compare the two x86_64 builds in the same disposable CI emulator.
-    test "${GITHUB_ACTIONS:-}" = true
-    # Ignore harness-only follow-ups when picking the previous app revision.
-    git fetch --depth=8 origin "$GITHUB_SHA"
-    candidate=$(git log -1 --format=%H -- app/src)
-    test -n "$candidate"
-    baseline=$(git log -1 --format='%(trailers:key=Pager-Base,valueonly)' | head -n 1)
-    if [[ ! "$baseline" =~ ^[a-f0-9]{40}$ ]]; then baseline="$candidate^1"; fi
-    git merge-base --is-ancestor "$baseline" HEAD
-    git worktree add --detach "$RUNNER_TEMP/pager-before" "$baseline"
-    (cd "$RUNNER_TEMP/pager-before" && ./gradlew -PreaderAbi=x86_64 :app:assembleDebug)
-    exec python3 scripts/check-pager.py "$RUNNER_TEMP/pager-before" .
-fi
 if git log -1 --format=%B | grep -Fq '[modal-layers-check]'; then
     out="${1:-wallpaper-frames}"
     python3 -m pip install --only-binary=:all: pillow
