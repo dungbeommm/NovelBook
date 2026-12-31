@@ -774,9 +774,10 @@ private fun ReaderNavigationContent(
             val mode = com.novel.book.app.presentation.theme.LocalMiuixAppearance.current
             val blur = if (LocalReaderBlurEnabled.current) mode.backdropBlur.name else "OFF"
             val app = LocalContext.current
-            val versions = remember(app) {
+            val miuixVersion = androidx.compose.ui.res.stringResource(com.novel.book.app.R.string.miuix_version)
+            val versions = remember(app, miuixVersion) {
                 val info = app.packageManager.getPackageInfo(app.packageName, 0)
-                "app=${info.versionName}(${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)}) miuix=${app.getString(com.novel.book.app.R.string.miuix_version)} rom=${android.os.Build.DISPLAY}"
+                "app=${info.versionName}(${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)}) miuix=$miuixVersion rom=${android.os.Build.DISPLAY}"
             }
             LaunchedEffect(pager.settledPage, selectedPage, mode.effectiveInterfaceMode, blur, wallpaper?.enabled, wallpaper?.kind) {
                 com.novel.book.app.engine.AppLogger.i("Render", "tab=${tabs.getOrNull(pager.settledPage)} target=${tabs[selectedPage]} " +
