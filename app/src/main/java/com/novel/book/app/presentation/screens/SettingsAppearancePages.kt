@@ -348,8 +348,8 @@ internal fun SettingsAppearancePage(
                             Column {
                                 SettingsSubHeader("Bố cục & hiển thị")
                                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                                    SettingsScalePreference(appearance.scalePercent) { value ->
-                                        vm.updateMiuixAppearance { it.copy(scalePercent = value) }
+                                    SettingsScalePreference(appearance) { auto, percent ->
+                                        vm.updateMiuixAppearance { it.copy(autoScale = auto, scalePercent = percent) }
                                     }
                                     ArrowPreference(
                                         title = "Phông chữ",

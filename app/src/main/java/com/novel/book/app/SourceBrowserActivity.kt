@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -442,6 +443,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             ) {
                                 Spacer(Modifier.height(1.dp))
                                 val touchFlags = if (dockVisible) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
+                                val dockDensity = LocalDensity.current
                                 Popup(
                                     alignment = Alignment.BottomCenter,
                                     properties = PopupProperties(
@@ -451,17 +453,19 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                         dismissOnClickOutside = false,
                                     ),
                                 ) {
-                                    MiuixTheme(colors = cs) {
-                                        BrowserDock(
-                                            visible = dockVisible,
-                                            keyboardVisible = false,
-                                            modifier = Modifier,
-                                            captureBackdrop = true,
-                                            onMenu = openMenu,
-                                            address = { addressModifier ->
-                                                BrowserAddressPreview(addressModifier) { editPopupAddress = true }
-                                            },
-                                        )
+                                    CompositionLocalProvider(LocalDensity provides dockDensity) {
+                                        MiuixTheme(colors = cs) {
+                                            BrowserDock(
+                                                visible = dockVisible,
+                                                keyboardVisible = false,
+                                                modifier = Modifier,
+                                                captureBackdrop = true,
+                                                onMenu = openMenu,
+                                                address = { addressModifier ->
+                                                    BrowserAddressPreview(addressModifier) { editPopupAddress = true }
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import android.os.Build
+import kotlin.math.roundToInt
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.runtime.Composable
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
@@ -56,6 +57,7 @@ data class MiuixAppearance(
     val swipePages: Boolean = true,
     val pagerGesture: MiuixPagerGesture = MiuixPagerGesture.DEFAULT,
     val scalePercent: Int = 100,
+    val autoScale: Boolean = true,
     val backFollowPercent: Int = 100,
     val cornerClip: Boolean = true,
     val dim: Boolean = true,
@@ -125,6 +127,7 @@ data class MiuixAppearance(
         .put("swipePages", swipePages)
         .put("pagerGesture", pagerGesture.name)
         .put("scalePercent", scalePercent)
+        .put("autoScale", autoScale)
         .put("backFollowPercent", backFollowPercent)
         .put("cornerClip", cornerClip)
         .put("dim", dim)
@@ -146,6 +149,13 @@ data class MiuixAppearance(
 
     companion object {
         internal val scaleRange = 80..110
+
+        internal fun automaticScale(widthPx: Int, heightPx: Int, density: Float): Int {
+            val shortSideDp = minOf(widthPx, heightPx) / density
+            if (shortSideDp <= 0f || shortSideDp >= 600f) return 100
+            return (shortSideDp / 400f * 100f).roundToInt().coerceIn(scaleRange)
+        }
+
         internal val backFollowRange = 70..130
         internal val storageReminderRange = 128..8192
 
@@ -158,6 +168,8 @@ data class MiuixAppearance(
                 scrollEndHaptic = json.optBoolean("scrollEndHaptic", defaults.scrollEndHaptic),
                 swipePages = json.optBoolean("swipePages", defaults.swipePages),
                 pagerGesture = json.enumValue("pagerGesture", defaults.pagerGesture),
+                // Older backups stored only a manual percentage, including an explicit 100%.
+                autoScale = json.optBoolean("autoScale", !json.has("scalePercent")),
                 scalePercent = json.optInt("scalePercent", defaults.scalePercent).coerceIn(scaleRange),
                 backFollowPercent = json.optInt("backFollowPercent", defaults.backFollowPercent)
                     .coerceIn(backFollowRange),

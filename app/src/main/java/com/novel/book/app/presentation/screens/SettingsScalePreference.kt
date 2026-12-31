@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.theme.LocalAutomaticScale
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
 import kotlin.math.roundToInt
@@ -46,7 +48,10 @@ private val scaleKeyPoints = listOf(80f, 90f, 100f, 110f)
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsScalePreference(percent: Int, onChange: (Int) -> Unit) {
+internal fun SettingsScalePreference(appearance: MiuixAppearance, onChange: (Boolean, Int) -> Unit) {
+    val automatic = LocalAutomaticScale.current
+    val percent = if (appearance.autoScale) automatic else appearance.scalePercent
+    var auto by rememberSaveable { mutableStateOf(appearance.autoScale) }
     var editing by rememberSaveable { mutableStateOf(false) }
     val input = rememberTextFieldState()
     val range = MiuixAppearance.scaleRange
@@ -56,18 +61,19 @@ internal fun SettingsScalePreference(percent: Int, onChange: (Int) -> Unit) {
 
     ArrowPreference(
         title = title,
-        summary = summary,
+        summary = if (appearance.autoScale) "Tự động" else "Thủ công",
         endActions = { Text("$percent%", color = colors.onSurfaceVariantActions) },
         holdDownState = editing,
         onClick = {
-            input.setTextAndPlaceCursorAtEnd(percent.toString())
+            auto = appearance.autoScale
+            input.setTextAndPlaceCursorAtEnd(appearance.scalePercent.toString())
             editing = true
         },
     )
 
     ReaderBottomSheet(show = editing, title = title, onDismissRequest = { editing = false }) {
         val entered = input.text.toString().toIntOrNull()?.takeIf { it in range }
-        val preview = entered ?: percent
+        val preview = if (auto) automatic else entered ?: appearance.scalePercent
         val density = LocalDensity.current
         val filter = InputTransformation {
             if (length > 3 || asCharSequence().any { it !in '0'..'9' }) revertAllChanges()
@@ -78,7 +84,14 @@ internal fun SettingsScalePreference(percent: Int, onChange: (Int) -> Unit) {
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(summary, style = MiuixTheme.textStyles.body2, color = colors.onSurfaceSecondary)
+            InformationCard {
+                SwitchPreference(
+                    title = "Tự động",
+                    summary = "Theo kích thước cửa sổ · $automatic%",
+                    checked = auto,
+                    onCheckedChange = { auto = it },
+                )
+            }
             InformationCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -106,35 +119,40 @@ internal fun SettingsScalePreference(percent: Int, onChange: (Int) -> Unit) {
                     }
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                scalePresets.forEach { preset ->
-                    TextButton(
-                        text = "$preset%",
-                        colors = readerModalTextButtonColors(
-                            if (preview == preset) GlassDialogButtonRole.Primary else GlassDialogButtonRole.Normal,
-                        ),
-                        onClick = { input.setTextAndPlaceCursorAtEnd(preset.toString()) },
-                    )
+            if (!auto) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    scalePresets.forEach { preset ->
+                        TextButton(
+                            text = "$preset%",
+                            colors = readerModalTextButtonColors(
+                                if (preview == preset) GlassDialogButtonRole.Primary else GlassDialogButtonRole.Normal,
+                            ),
+                            onClick = { input.setTextAndPlaceCursorAtEnd(preset.toString()) },
+                        )
+                    }
                 }
+                Slider(
+                    value = preview.toFloat(),
+                    onValueChange = { input.setTextAndPlaceCursorAtEnd(it.roundToInt().toString()) },
+                    valueRange = range.first.toFloat()..range.last.toFloat(),
+                    keyPoints = scaleKeyPoints,
+                    showKeyPoints = true,
+                    magnetThreshold = 0.01f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextField(
+                    state = input, label = fieldLabel, inputTransformation = filter,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth(),
+                )
             }
-            Slider(
-                value = preview.toFloat(),
-                onValueChange = { input.setTextAndPlaceCursorAtEnd(it.roundToInt().toString()) },
-                valueRange = range.first.toFloat()..range.last.toFloat(),
-                keyPoints = scaleKeyPoints,
-                showKeyPoints = true,
-                magnetThreshold = 0.01f,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextField(
-                state = input, label = fieldLabel, inputTransformation = filter,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth(),
-            )
             TextButton(
-                text = "Lưu", enabled = entered != null, modifier = Modifier.fillMaxWidth(),
+                text = "Lưu", enabled = auto || entered != null, modifier = Modifier.fillMaxWidth(),
                 colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                onClick = { entered?.let { editing = false; onChange(it) } },
+                onClick = {
+                    editing = false
+                    onChange(auto, if (auto) appearance.scalePercent else preview)
+                },
             )
             TextButton(
                 text = "Hủy", modifier = Modifier.fillMaxWidth(), colors = readerModalTextButtonColors(),
@@ -142,7 +160,7 @@ internal fun SettingsScalePreference(percent: Int, onChange: (Int) -> Unit) {
             )
             TextButton(
                 text = "Đặt lại về 100%", modifier = Modifier.fillMaxWidth(), colors = readerModalTextButtonColors(),
-                onClick = { editing = false; onChange(100) },
+                onClick = { editing = false; onChange(false, 100) },
             )
         }
     }
