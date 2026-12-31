@@ -151,6 +151,7 @@ data class UiState(
     val libFilter: String = "all",
     val chapterFilter: ChapterFilter = ChapterFilter.ALL,
     val historyItems: List<Story> = emptyList(),
+    val launchHistoryLoaded: Boolean = false,
     val libraryItems: List<Story> = emptyList(),
     val searchQuery: String = "",
     val webResults: List<WebSearchHit> = emptyList(),

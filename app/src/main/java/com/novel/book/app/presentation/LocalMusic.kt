@@ -142,14 +142,15 @@ private fun readImportedSong(context: Context, uri: Uri): Song? {
     }
 }
 
-private fun readSongs(context: Context): List<Song> = try {
-    querySongs(context, Build.VERSION.SDK_INT >= 30)
+private fun readSongs(context: Context, onlyIds: List<Long>? = null): List<Song> = try {
+    querySongs(context, Build.VERSION.SDK_INT >= 30, onlyIds)
 } catch (_: IllegalArgumentException) {
     // Some providers omit the optional bitrate column.
-    querySongs(context, false)
+    querySongs(context, false, onlyIds)
 }
 
-private fun querySongs(context: Context, withBitrate: Boolean): List<Song> {
+private fun querySongs(context: Context, withBitrate: Boolean, onlyIds: List<Long>?): List<Song> {
+    if (onlyIds != null && onlyIds.isEmpty()) return emptyList()
     // VOLUME_EXTERNAL is the merged view of all currently mounted shared volumes.
     val uri = if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -157,8 +158,10 @@ private fun querySongs(context: Context, withBitrate: Boolean): List<Song> {
     val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size", "_display_name", "date_added", "mime_type") +
         (if (withBitrate) arrayOf("bitrate") else emptyArray<String>()) +
         (if (Build.VERSION.SDK_INT >= 29) arrayOf(MediaStore.MediaColumns.VOLUME_NAME) else emptyArray<String>())
+    val selection = onlyIds?.joinToString(prefix = "_id IN (", postfix = ")") { "?" }
+    val args = onlyIds?.map { it.toString() }?.toTypedArray()
     return buildList {
-        checkNotNull(context.contentResolver.query(uri, columns, null, null, "title COLLATE NOCASE")).use { c ->
+        checkNotNull(context.contentResolver.query(uri, columns, selection, args, "title COLLATE NOCASE")).use { c ->
             while (c.moveToNext()) {
                 val path = c.getString(5).orEmpty().trimEnd('/')
                 add(Song(ContentUris.withAppendedId(uri, c.getLong(0)).toString(),
@@ -295,6 +298,8 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var songs by mutableStateOf(emptyList<Song>())
     private var byId = emptyMap<String,Song>()
     var recent by mutableStateOf(emptyList<Song>())
+    var recentLoaded by mutableStateOf(false)
+        private set
     var queue by mutableStateOf(emptyList<Song>())
     var current by mutableStateOf<Song?>(null)
         private set
@@ -428,6 +433,30 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     val position get() = controller?.currentPosition ?: 0L
     val duration get() = controller?.duration?.takeIf { it > 0 } ?: current?.duration ?: 0L
 
+    // Resolve only the persisted recent IDs for Home. The full scan may finish first.
+    init {
+        val canScan = granted
+        scope.launch {
+            val preview = withContext(Dispatchers.IO) {
+                val saved = ids("recent").take(20)
+                if (saved.isEmpty()) return@withContext emptyList<Song>()
+                val imported = ids("imported").toSet()
+                val mediaIds = if (canScan) saved.filterNot { it in imported }
+                    .mapNotNull { it.toUri().lastPathSegment?.toLongOrNull() } else emptyList()
+                val media = runCatching { readSongs(app, mediaIds) }.getOrDefault(emptyList()).associateBy { it.id }
+                saved.mapNotNull { id ->
+                    if (id in imported) runCatching { readImportedSong(app, id.toUri()) }.getOrNull()
+                    else media[id]
+                }
+            }
+            if (!recentLoaded) {
+                recent = preview
+                byId = preview.associateBy { it.id }
+                recentLoaded = true
+            }
+        }
+    }
+
     fun refresh() = refreshLibrary(false)
     fun pullRefresh() = refreshLibrary(true)
 
@@ -458,6 +487,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                 songs = rows
                 byId = index
                 recent = ids("recent").mapNotNull(index::get)
+                recentLoaded = true
                 if (current?.id !in index) {
                     pause()
                     selectTrack(recent.firstOrNull())

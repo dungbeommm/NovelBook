@@ -9,6 +9,8 @@ import com.novel.book.app.presentation.components.PlayerBackdrop
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.musicTime
 import com.novel.book.app.video.VideoCover
 import com.novel.book.app.video.timestamp
@@ -187,12 +189,21 @@ internal fun HomeScreen(
     val audio = suggestions.audio
     val comics = suggestions.comics
     val reportHomeReady = LocalHomeLaunchReady.current
-    val homeReady = suggestions.loaded && audio.initialContentReady && comics.initialContentReady
-    LaunchedEffect(reportHomeReady, homeReady) {
-        if (homeReady && reportHomeReady != null) {
+    val song = recentMusic.firstOrNull()
+    val launch = remember(banner.map { it.id to it.coverUrl }, song?.id, song?.artwork,
+        LocalUiStyleConfig.current.isDark, windowInfo.containerSize) {
+        HomeLaunchFrame(banner.size, song != null)
+    }
+    val ready = reportHomeReady != null && ui.launchHistoryLoaded && vm.music.recentLoaded &&
+        suggestions.loaded && launch.complete
+    LaunchedEffect(reportHomeReady, launch, ready) {
+        if (reportHomeReady == null) return@LaunchedEffect
+        reportHomeReady(false)
+        if (ready) {
+            // Let placement, Coil painters and the final Flow frame reach a complete draw.
             withFrameNanos { }
             withFrameNanos { }
-            reportHomeReady()
+            reportHomeReady(true)
         }
     }
     ReaderPullToRefresh(
@@ -217,8 +228,9 @@ internal fun HomeScreen(
             // Keep the first key stable while history loads. Otherwise LazyColumn anchors
             // the first recommendation and positions a late-arriving banner above the viewport.
             item(key = "home_top") {
-                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    ResumeBanner(banner, recentMusic.firstOrNull(), vm, ui, homeList)
+                Column(Modifier.onGloballyPositioned { launch.placed = it.size.width > 0 && it.size.height > 0 },
+                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    ResumeBanner(banner, song, vm, ui, homeList, launch, reportHomeReady != null)
                     HomeRecommendations(
                         title = "Đề xuất truyện audio",
                         hasSource = audio.hasSource,
@@ -426,7 +438,6 @@ internal data class HomeRecommendationShelf(
 internal data class HomeRecommendationsState(
     val loading: Boolean = false,
     val shelf: HomeRecommendationShelf? = null,
-    val completedSourceIds: List<String>? = null,
 )
 
 internal data class HomeRecommendationFeed(
@@ -436,7 +447,6 @@ internal data class HomeRecommendationFeed(
     val categoryId: String?,
     val sourceConfig: Map<String, Map<String, String>>,
     val state: HomeRecommendationsState,
-    val initialContentReady: Boolean,
     val retry: () -> Unit,
 ) {
     val unavailableSelection: Boolean get() = selectedId != null && !hasSource
@@ -506,11 +516,8 @@ private fun rememberRecommendationFeed(
     }
     var retry by remember { mutableIntStateOf(0) }
     val state = rememberHomeRecommendations(activeSources, activeConfig, categoryId, foreground, retry)
-    val initialContentReady = activeSources.isEmpty() ||
-        state.shelf?.let { shelf -> shelf.categoryId == categoryId && activeSources.any { it.id == shelf.source.id } } == true ||
-        state.completedSourceIds == activeSources.map { it.id }
     return HomeRecommendationFeed(
-        sources, selectedId, activeSources.isNotEmpty(), categoryId, activeConfig, state, initialContentReady,
+        sources, selectedId, activeSources.isNotEmpty(), categoryId, activeConfig, state,
     ) { retry++ }
 }
 
@@ -550,7 +557,7 @@ private fun rememberHomeRecommendations(
             }
             null
         }
-        value = HomeRecommendationsState(shelf = shelf ?: existing, completedSourceIds = sources.map { it.id })
+        value = HomeRecommendationsState(shelf = shelf ?: existing)
     }
     return state
 }
@@ -602,9 +609,18 @@ internal fun BoxScope.GradientCoverArtwork(
 internal fun bannerStories(novel: Story?, comic: Story?): List<Story> =
     listOfNotNull(novel, comic).sortedByDescending { maxOf(it.updatedAt, it.lastListenedAt) }
 
+internal class HomeLaunchFrame(storyCount: Int, hasSong: Boolean) {
+    var placed by mutableStateOf(false)
+    var leftReady by mutableStateOf(storyCount == 0 || (storyCount == 1 && !hasSong))
+    var storyReady by mutableStateOf(storyCount < 2 && (storyCount == 0 || hasSong))
+    var musicReady by mutableStateOf(!hasSong)
+    val complete get() = placed && leftReady && storyReady && musicReady
+}
+
 @Composable
 private fun ResumeBanner(
     stories: List<Story>, song: Song?, vm: PlayerViewModel, ui: UiState, list: LazyListState,
+    launch: HomeLaunchFrame, launching: Boolean,
 ) {
     val first = stories.firstOrNull()
     val second = stories.getOrNull(1)
@@ -632,10 +648,12 @@ private fun ResumeBanner(
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
             if (split) {
                 var caption by remember(first.id) { mutableIntStateOf(0) }
+                var loaded by remember(first.id, first.coverUrl) { mutableStateOf(first.coverUrl.isNullOrBlank()) }
+                LaunchedEffect(launch, loaded, caption) { launch.leftReady = loaded && caption > 0 }
                 Box(Modifier.weight(.42f).fillMaxHeight()
                     .clip(shape).readerPressClick { open(first) }) {
                     GradientCoverArtwork(coverClearFraction(bannerPx, caption)) { modifier ->
-                        CoverArt(first, modifier = modifier, corner = 0.dp, sizeHintPx = 560)
+                        CoverArt(first, modifier = modifier, corner = 0.dp, sizeHintPx = 560, onArtwork = { loaded = true })
                     }
                     BannerCaption(first, true, height < 180.dp,
                         Modifier.align(Alignment.BottomStart).fillMaxWidth().onSizeChanged { caption = it.height })
@@ -648,7 +666,7 @@ private fun ResumeBanner(
                     }
                     Box(Modifier.fillMaxWidth().weight(.65f).clip(shape).readerPressClick { open(story) }) {
                         PlayerBackdrop("story:${story.id}", story.coverUrl, art,
-                            render, ui.smoothAnimations, Modifier.matchParentSize())
+                            render, ui.smoothAnimations && !launching, Modifier.matchParentSize(), launch) { launch.storyReady = it }
                         BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.CenterStart) {
                             val coverHeight = minOf(maxHeight, maxWidth * .59f)
                             Row(Modifier.fillMaxWidth().height(coverHeight), horizontalArrangement = Arrangement.spacedBy(inset)) {
@@ -664,7 +682,7 @@ private fun ResumeBanner(
                     BoxWithConstraints(Modifier.weight(.35f).fillMaxWidth().clip(shape)
                         .readerPressClick(onClickLabel = "Phát nhạc") { vm.music.playRecent(song) }) {
                         PlayerBackdrop("music:${song.id}", song.artwork, art,
-                            render, ui.smoothAnimations, Modifier.matchParentSize())
+                            render, ui.smoothAnimations && !launching, Modifier.matchParentSize(), launch) { launch.musicReady = it }
                         val side = bannerAlbumSide(maxHeight)
                         val albumInset = (maxHeight - side) / 2
                         Row(Modifier.fillMaxSize().padding(horizontal = albumInset),

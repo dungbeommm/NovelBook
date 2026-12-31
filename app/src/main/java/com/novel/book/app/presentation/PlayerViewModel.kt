@@ -548,11 +548,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { Store.migrateSchema() }
         val extRefresh = viewModelScope.async(Dispatchers.IO) { runCatching { TtsManager.refreshExtensionVoices() } }
         val androidRefresh = viewModelScope.async(Dispatchers.IO) { runCatching { TtsManager.refreshAndroidVoices(2_500L) } }
+        refreshCollections()
+        restoreLastSession()
+        _ui.update { it.copy(launchHistoryLoaded = true) }
         extRefresh.await()
         androidRefresh.await()
         loadVoices()
-        refreshCollections()
-        restoreLastSession()
     }
 
     private fun loadVoices() {

@@ -135,7 +135,7 @@ fun CoverArt(
                 // Chỉ ảnh hero lớn mới cần fade nhẹ khi tải xong.
                 .apply {
                     val duration = UiPerformancePolicy.coverCrossfadeMs(sizeHintPx)
-                    if (duration > 0) crossfade(duration) else crossfade(false)
+                    if (duration > 0 && onArtwork == null) crossfade(duration) else crossfade(false)
                 }
                 .size(sizeHintPx)
                 .precision(Precision.INEXACT)

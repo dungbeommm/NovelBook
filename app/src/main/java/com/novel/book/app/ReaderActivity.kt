@@ -102,7 +102,7 @@ class ReaderActivity : ComponentActivity() {
     private val platformSplashReleased = mutableStateOf(false)
     private val homeLaunchReady = mutableStateOf(false)
     private val homeLaunchFallback = mutableStateOf(false)
-    private val reportHomeLaunchReady: () -> Unit = { homeLaunchReady.value = true }
+    private val reportHomeLaunchReady: (Boolean) -> Unit = { homeLaunchReady.value = it }
     private var contentBarsDark by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,7 +113,7 @@ class ReaderActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.applyReaderEdgeToEdge()
 
-        val freshLauncherEntry = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
+        val freshLauncherEntry = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && intent?.data == null
         val hasPlatformSplash = freshLauncherEntry && Build.VERSION.SDK_INT >= 31
         if (Build.VERSION.SDK_INT >= 31 && hasPlatformSplash) {
             splashScreen.setOnExitAnimationListener { splash ->
@@ -143,8 +143,8 @@ class ReaderActivity : ComponentActivity() {
             val awaitHome = splashVisible && ui.currentTab == Tab.HOME &&
                 ui.standaloneSettingsRoute == null && !ui.isPlayerOpen && !ui.storyDetail.isOpen
             val waitingForHome = awaitHome && !homeLaunchReady.value
-            LaunchedEffect(mainReady, waitingForHome) {
-                if (mainReady && waitingForHome) {
+            LaunchedEffect(mainReady, splashVisible) {
+                if (mainReady && splashVisible) {
                     delay(5_000L)
                     homeLaunchFallback.value = true
                 }
@@ -241,8 +241,9 @@ class ReaderActivity : ComponentActivity() {
                 if (splashVisible) {
                     ReaderLaunchSplash(
                         platformReleased = platformSplashReleased.value,
+                        settingsLoaded = ui.settingsLoaded,
                         readyToReveal = mainReady && (!waitingForHome || homeLaunchFallback.value),
-                        smoothAnimations = !ui.settingsLoaded || ui.smoothAnimations,
+                        smoothAnimations = ui.smoothAnimations,
                         onFinished = { launchAnimationFinished.value = true },
                     )
                 }
@@ -532,6 +533,7 @@ class ReaderActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action != Intent.ACTION_MAIN) launchAnimationFinished.value = true
         setIntent(intent)
         handleMediaIntent(intent)
         handleVideoIntent(intent)

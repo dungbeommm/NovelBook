@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -192,30 +193,48 @@ private val bannerFrames = android.util.LruCache<BannerKey, BannerFrame>(8)
 internal fun PlayerBackdrop(
     id: String, cover: String?, artwork: BannerArtwork?,
     visible: Boolean, smooth: Boolean, modifier: Modifier,
+    launchKey: Any, onReady: (Boolean) -> Unit,
 ) {
     val dark = LocalUiStyleConfig.current.isDark
     val dpi = LocalContext.current.resources.displayMetrics.densityDpi
     BoxWithConstraints(modifier.clipToBounds()) {
         val size = IntSize(constraints.maxWidth, constraints.maxHeight)
         val cacheKey = remember(id, cover, dark, size, dpi) { BannerKey(id, cover, dark, size, dpi) }
-        // produceState retains the previous value while the next cover loads or rendering is paused.
-        val frame by produceState<BannerFrame?>(bannerFrames.get(cacheKey), cacheKey, artwork, visible) {
-            val cached = bannerFrames.get(cacheKey)
-            if (cached != null) {
-                value = cached
-                return@produceState
+        // Retain the last frame while a replacement is loading, but never count it
+        // toward readiness for a different card, size, theme or pending cover.
+        var frame by remember { mutableStateOf(bannerFrames.get(cacheKey)) }
+        val report by rememberUpdatedState(onReady)
+        LaunchedEffect(cacheKey, artwork, visible, launchKey) {
+            if (artwork == null || size.width <= 0 || size.height <= 0) {
+                report(false)
+                return@LaunchedEffect
             }
-            if (!visible || artwork == null || size.width == 0 || size.height == 0) return@produceState
             val source = artwork.bitmap
             if (source == null) {
-                value = null
-                return@produceState
+                frame = null
+                report(true)
+                return@LaunchedEffect
             }
+            val cached = bannerFrames.get(cacheKey)
+            if (cached != null) {
+                frame = cached
+                report(true)
+                return@LaunchedEffect
+            }
+            if (!visible) return@LaunchedEffect
+            report(false)
             val next = withContext(Dispatchers.Default) {
-                renderBannerFrame(source, size, dpi, dark)
+                try {
+                    renderBannerFrame(source, size, dpi, dark)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null // Stable theme surface when the image cannot be sampled.
+                }
             }
-            bannerFrames.put(cacheKey, next)
-            value = next
+            if (next != null) bannerFrames.put(cacheKey, next)
+            frame = next
+            report(true)
         }
         Crossfade(frame, Modifier.fillMaxSize(), animationSpec = if (smooth && visible) tween(220) else snap(),
             label = "bannerBackdrop") { ready ->
