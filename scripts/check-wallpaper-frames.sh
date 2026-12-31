@@ -5,8 +5,11 @@ set -euo pipefail
 if git log -1 --format=%B | grep -Fq '[pager-check]'; then
     # Compare the two x86_64 builds in the same disposable CI emulator.
     test "${GITHUB_ACTIONS:-}" = true
-    git fetch --depth=2 origin "$GITHUB_SHA"
-    git worktree add --detach "$RUNNER_TEMP/pager-before" HEAD^1
+    # Ignore harness-only follow-ups when picking the previous app revision.
+    git fetch --depth=8 origin "$GITHUB_SHA"
+    candidate=$(git log -1 --format=%H -- app/src)
+    test -n "$candidate"
+    git worktree add --detach "$RUNNER_TEMP/pager-before" "$candidate^1"
     (cd "$RUNNER_TEMP/pager-before" && ./gradlew -PreaderAbi=x86_64 :app:assembleDebug)
     exec python3 scripts/check-pager.py "$RUNNER_TEMP/pager-before" .
 fi

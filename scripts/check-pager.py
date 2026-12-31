@@ -50,7 +50,11 @@ def sample_library():
 
 def run_case(mode, build, directory):
     name = f"{mode}-{build}"
-    adb("install", "-r", str(Path(directory) / APK))
+    # CI worktrees can have distinct debug certificates. Use identical clean
+    # installs on this ephemeral emulator, retaining the shared MediaStore.
+    if shell(f"pm path {PACKAGE} || true").startswith("package:"):
+        adb("uninstall", PACKAGE)
+    adb("install", str(Path(directory) / APK))
     shell(f"am force-stop {PACKAGE}")
     shell(f"run-as {PACKAGE} mkdir -p files/datastore shared_prefs")
     for path, data in {
@@ -87,7 +91,7 @@ def run_case(mode, build, directory):
     if mode == "glass":
         time.sleep(max(0, 22 - (time.monotonic() - start)))
         subprocess.run(["adb", "pull", trace, str(REPORT)], check=False)
-    if "FATAL EXCEPTION" in log or PACKAGE not in shell("dumpsys window | grep mCurrentFocus"):
+    if ("FATAL EXCEPTION" in log and f"Process: {PACKAGE}," in log) or PACKAGE not in shell("dumpsys window | grep mCurrentFocus"):
         raise RuntimeError(f"Check foreground activity and log for {name}")
 
     def metric(pattern, text=gfx):
