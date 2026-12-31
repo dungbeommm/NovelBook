@@ -97,7 +97,7 @@ internal fun GlassReaderScaffold(
             dockSearch.description, dockSearch.description,
         ) else navItems
     }
-    val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
+    val backdrop = rememberLayerBackdrop().takeIf { LocalReaderBlurEnabled.current && isRuntimeShaderSupported() }
     val wide = useReaderWideLayout()
     val pageSurface = if (wide) wallpaperSurfaceColor(colors.surface) else colors.surface
     val rail = rememberGlassNavigationRailState()

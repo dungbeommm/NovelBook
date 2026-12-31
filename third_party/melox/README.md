@@ -24,3 +24,5 @@ The `app/src/main/res/drawable/melox_player_*.xml` vector assets come from Melox
 The Dynamic Flow renderer, noise shader, and box blur are adapted from Melox by Inefy-03 and contributors (GPL-3.0), revision [4febe28](https://github.com/Inefy-03/Melox/tree/4febe28c7097589bd6defb500142d7b0e916d9a5). The blurred player background uses that revision's color and motion parameters. See the accompanying LICENSE.
 
 - [Dynamic Flow and blurred artwork source](https://github.com/Inefy-03/Melox/tree/4febe28c7097589bd6defb500142d7b0e916d9a5/app/src/main/java/com/melox/player/ui/component/playback)
+
+PlayerTransport.kt adapts AnimatedPlayPauseButton (PlayerDetails.kt) and PlayerTrackSkipButton.kt from the same revision, with TrackSkipIconMotion, PlayerControlPressFeedback, PlayerControlIconTransition and the four previous/next triangle and bar vectors. NovelBook gates skip motion on the media state.

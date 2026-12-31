@@ -129,6 +129,10 @@ internal fun PlayerBackdrop(
     flowPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    if (com.novel.book.app.engine.RenderRecovery.restricted) {
+        Box(modifier.background(if (LocalUiStyleConfig.current.isDark) Color.Black else Color.White))
+        return
+    }
     val dark = LocalUiStyleConfig.current.isDark
     val state = rememberDynamicFlowBackgroundState()
     if (style == PlayerBackdropStyle.DYNAMIC_FLOW) {
@@ -195,6 +199,11 @@ internal fun PlayerBackdrop(
     visible: Boolean, smooth: Boolean, modifier: Modifier,
     launchKey: Any, onReady: (Boolean) -> Unit,
 ) {
+    if (com.novel.book.app.engine.RenderRecovery.restricted) {
+        LaunchedEffect(launchKey, artwork) { onReady(artwork != null) }
+        Box(modifier.background(Color(0xFF242424)))
+        return
+    }
     val dark = LocalUiStyleConfig.current.isDark
     val dpi = LocalContext.current.resources.displayMetrics.densityDpi
     BoxWithConstraints(modifier.clipToBounds()) {

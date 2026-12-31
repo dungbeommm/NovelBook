@@ -55,11 +55,12 @@ android {
     defaultConfig {
         // Duy trì định danh cài đặt để hỗ trợ cập nhật từ 1.007 với cùng chữ ký.
         applicationId = "com.novel.book.app"
+        resValue "string", "miuix_version", miuixVersion
         minSdk = 26
         targetSdk = 36
-        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 130
+        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 131
         versionName = otaGithubVersionCode != null ? "0.0-ota-github-${otaGithubVersionCode}" :
-            (otaTestVersionCode == null ? "0.5" : "0.0-ota-${otaTestVersionCode}")
+            (otaTestVersionCode == null ? "0.5.1" : "0.0-ota-${otaTestVersionCode}")
         resValue "bool", "debug_ota_enabled", "false"
         resValue "string", "update_build_revision",
             providers.environmentVariable("GITHUB_SHA").getOrElse("").take(12)

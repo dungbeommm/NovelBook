@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
+import com.novel.book.app.presentation.components.rememberSkipFeedback
+import com.novel.book.app.presentation.melox.rememberPlayerControlPressFeedback
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import kotlinx.coroutines.delay
@@ -88,15 +90,16 @@ internal fun movieInk(): Color =
 @Composable
 private fun Control(
     label: String, action: () -> Unit, diameter: Dp = 48.dp, width: Dp = diameter,
-    enabled: Boolean = true, glass: Boolean = true, content: @Composable () -> Unit,
+    enabled: Boolean = true, glass: Boolean = true, transport: Boolean? = null, content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 1.09f else 1f, label = "Film button")
+    val press = rememberPlayerControlPressFeedback(transport == true && enabled)
+    val scale by animateFloatAsState(if (pressed && transport == null) 1.09f else 1f, label = "Film button")
     Box(
-        Modifier.size(width, diameter).graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+        Modifier.size(width, diameter).then(if (transport == true) press.modifier else Modifier).graphicsLayer {
+            scaleX = if (transport == true) press.scale.value else scale
+            scaleY = scaleX
             alpha = if (enabled) 1f else 0.42f
         }.then(if (glass) Modifier.movieGlass(diameter / 2) else Modifier)
             .clip(CircleShape)
@@ -236,7 +239,7 @@ internal fun MovieHeader(
 @Composable
 private fun MoviePlayPause(state: VideoState, smooth: Boolean, toggle: () -> Unit, size: Dp, center: Boolean) {
     Control(if (state.playing) "Tạm dừng" else "Phát", toggle, size, width = if (center) size else 36.dp,
-        enabled = state.player != null, glass = center) {
+        enabled = state.player != null, glass = center, transport = smooth) {
         ReaderPlayPauseIcon(playing = state.playing, buffering = state.waiting, smooth = smooth,
             iconSize = if (center) 32.dp else 16.dp, tint = movieInk())
     }
@@ -296,17 +299,18 @@ internal fun MovieFooter(
 ) {
     val index = state.index
     val count = state.film?.episodes?.size ?: 0
+    val feedback = rememberSkipFeedback(index, smooth, state.player != null && !state.waiting, state.error != null)
     val actions: @Composable () -> Unit = {
         val size = 40.dp
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.movieGlass(size / 2).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Control("Tập trước", { vm.play(index - 1) }, size, width = 36.dp, enabled = index > 0, glass = false) {
-                    ReaderChapterSkipIcon(previous = true, size = 13.dp, tint = movieInk())
+                Control("Tập trước", feedback.click(true, index) { vm.play(index - 1) }, size, width = 36.dp, enabled = index > 0, glass = false, transport = smooth) {
+                    ReaderChapterSkipIcon(previous = true, size = 13.dp, tint = movieInk(), feedback = feedback)
                 }
                 MoviePlayPause(state, smooth, toggle, size, center = false)
-                Control("Tập sau", { vm.play(index + 1) }, size, width = 36.dp, enabled = index < count - 1, glass = false) {
-                    ReaderChapterSkipIcon(previous = false, size = 13.dp, tint = movieInk())
+                Control("Tập sau", feedback.click(false, index) { vm.play(index + 1) }, size, width = 36.dp, enabled = index < count - 1, glass = false, transport = smooth) {
+                    ReaderChapterSkipIcon(previous = false, size = 13.dp, tint = movieInk(), feedback = feedback)
                 }
             }
             Control("Xoay màn hình", onRotate, size) { Symbol(ReaderIcons.RotateLeft) }

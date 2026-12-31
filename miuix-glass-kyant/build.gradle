@@ -1,4 +1,4 @@
-// Original source: compose-miuix-ui/miuix v0.9.5-rc07 (Apache-2.0).
+// Original source: compose-miuix-ui/miuix v0.9.5-rc07, blend pipeline v0.9.5-rc08 (Apache-2.0).
 // Android-only local replacement for miuix-glass; all other modules use release binaries.
 plugins {
     id "com.android.library"

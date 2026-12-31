@@ -23,6 +23,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -330,7 +332,7 @@ internal fun ReaderNavigation(
         onSystemBarsDarkChange(barsDark)
     }
     ReaderOverlayHost(
-        blurEnabled = ui.appBlur > 0,
+        blurEnabled = ui.appBlur > 0 && !com.novel.book.app.engine.RenderRecovery.restricted,
         overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, if (videoExpanded) videoDark else playerSheetDark, content) },
     ) {
         // Keep the underlying pager stable while the user edits the dock.
@@ -532,7 +534,10 @@ private fun ReaderNavigationContent(
             // first; otherwise a later Back would reopen a stale search.
             if (vm.currentUi().currentTab == Tab.SEARCH) vm.goBack()
             if (tab != Tab.VIDEO) closeFilmSearch()
-            if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
+            if (vm.currentUi().currentTab != tab) {
+                // Two taps can return to the settled tab before tabIndex ever changes.
+                navigationTarget.intValue = if (!pager.isScrollInProgress && pager.settledPage == page) -1 else page
+            }
             selectedLibraryStoryId = null
             vm.setTab(tab)
         }
@@ -757,7 +762,7 @@ private fun ReaderNavigationContent(
     }
 
     CompositionLocalProvider(
-        LocalReaderBlurEnabled provides (ui.appBlur > 0),
+        LocalReaderBlurEnabled provides (ui.appBlur > 0 && !com.novel.book.app.engine.RenderRecovery.restricted),
         LocalPlayerReveal provides reveal,
         LocalVideoReveal provides videoReveal,
     ) {
@@ -765,6 +770,19 @@ private fun ReaderNavigationContent(
             refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
             animate = !videoExpanded && !videoReveal.morphing && !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
+            val wallpaper = LocalReaderWallpaper.current?.state?.options?.takeUnless { com.novel.book.app.engine.RenderRecovery.restricted }
+            val mode = com.novel.book.app.presentation.theme.LocalMiuixAppearance.current
+            val blur = if (LocalReaderBlurEnabled.current) mode.backdropBlur.name else "OFF"
+            val app = LocalContext.current
+            val miuixVersion = androidx.compose.ui.res.stringResource(com.novel.book.app.R.string.miuix_version)
+            val versions = remember(app, miuixVersion) {
+                val info = app.packageManager.getPackageInfo(app.packageName, 0)
+                "app=${info.versionName}(${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)}) miuix=$miuixVersion rom=${android.os.Build.DISPLAY}"
+            }
+            LaunchedEffect(pager.settledPage, selectedPage, mode.effectiveInterfaceMode, blur, wallpaper?.enabled, wallpaper?.kind) {
+                com.novel.book.app.engine.AppLogger.i("Render", "tab=${tabs.getOrNull(pager.settledPage)} target=${tabs[selectedPage]} " +
+                    "glass=${mode.effectiveInterfaceMode} blur=$blur wallpaper=${wallpaper?.takeIf { it.enabled }?.kind ?: "OFF"} $versions")
+            }
             Box(Modifier.fillMaxSize().onGloballyPositioned { videoReveal.viewport = it.readerBounds() }) {
             ReaderScaffold(
                 vm, ui, selectedPage,
@@ -1046,15 +1064,27 @@ private fun ReaderTabs(
     val pageScrollConnection = if (crossAxis) PagerGestureNestedScrollConnection
         else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal)
 
-    LaunchedEffect(tabIndex, ui.backPreviewStyle) {
+    LaunchedEffect(pager, tabIndex, ui.backPreviewStyle) {
         if (tabIndex < 0 || (pager.currentPage == tabIndex && pager.currentPageOffsetFraction == 0f)) {
             if (tabIndex < 0 || navigationTarget.intValue == tabIndex) navigationTarget.intValue = -1
             return@LaunchedEffect
         }
+        val fromDock = navigationTarget.intValue == tabIndex
         navigationTarget.intValue = tabIndex
         try {
             if (ui.backPreviewStyle == BackPreviewStyle.OFF) {
                 pager.scrollToPage(tabIndex)
+            } else if (fromDock && abs(tabIndex - pager.currentPage) > 1) {
+                // Compose decides whether to pre-jump based on the visible range.
+                // Stop the previous user-priority spring before starting its default-priority scroll.
+                if (pager.isScrollInProgress) pager.stopScroll(MutatePriority.UserInput)
+                pager.animateScrollToPage(tabIndex, animationSpec = PagerNavigationSpringSpec)
+                // A fractional spring can leave a one-pixel seam. Only align the winning page.
+                if (navigationTarget.intValue == tabIndex && pager.currentPage == tabIndex &&
+                    !pager.isScrollInProgress && pager.currentPageOffsetFraction != 0f
+                ) {
+                    pager.scrollToPage(tabIndex)
+                }
             } else {
                 pager.springAnimateToPage(tabIndex)
             }

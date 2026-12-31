@@ -674,7 +674,7 @@ private fun QuickStartStepContent(
 private fun QuickStartWelcomeLogo(backdrop: LayerBackdrop?) {
     val colors = MiuixTheme.colorScheme
     val modifier = Modifier.size(80.dp)
-    if (backdrop == null) {
+    if (backdrop == null || com.novel.book.app.engine.RenderRecovery.restricted) {
         NovelBookLogo(modifier, tint = colors.primary)
         return
     }

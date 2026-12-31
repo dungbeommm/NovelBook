@@ -120,6 +120,7 @@ internal fun VideoMiniDock(
         if (host.rendered(currentView) && host.frameFor(frameKey) == null) host.cacheFrame(frameKey, image)
     }
     ReaderSessionMiniPlayer(
+        skipItem = state.index, skipReady = state.player != null && !state.waiting, skipFailed = state.error != null,
         sessionKey = "${state.source}/${film.title.id}",
         title = film.title.name, subtitle = if (state.error != null) "Không phát được phim" else episode.name,
         wide = wide, compact = compact, interactive = interactive && !morph, smooth = ui.smoothAnimations,

@@ -186,7 +186,7 @@ internal fun VideoStage(
                     // Scope live frame updates to the backdrop layer.
                     surfaceHost.frameFor(frameKey)?.let {
                         Image(it, contentDescription = null, modifier = videoMediaBounds(cinema, state.videoAspect)
-                            .then(if (sheet) Modifier.blur(20.dp) else Modifier),
+                            .then(if (sheet && !com.novel.book.app.engine.RenderRecovery.restricted) Modifier.blur(20.dp) else Modifier),
                             contentScale = ContentScale.Fit)
                     }
                 }

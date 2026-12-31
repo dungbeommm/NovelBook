@@ -47,11 +47,11 @@ internal object SystemExitReports {
         val reports: List<CrashReport> = emptyList(),
     )
 
-    fun refresh(context: Context): List<CrashReport> = synchronized(lock) {
+    fun refresh(context: Context, onLastNative: ((CrashReport) -> Unit)? = null): List<CrashReport> = synchronized(lock) {
         val file = cacheFile(File(context.filesDir, "logs"))
         val current = read(file)
         if (Build.VERSION.SDK_INT < 30) return@synchronized current.reports
-        val updated = runCatching { collect(context, current) }
+        val updated = runCatching { collect(context, current, onLastNative) }
             .onFailure { Log.w(TAG, "Could not read Android exit history", it) }
             .getOrDefault(current)
         if (updated != current) write(file, updated)
@@ -83,7 +83,7 @@ internal object SystemExitReports {
     }
 
     @RequiresApi(30)
-    private fun collect(context: Context, current: Cache): Cache {
+    private fun collect(context: Context, current: Cache, onLastNative: ((CrashReport) -> Unit)?): Cache {
         val manager = context.getSystemService(ActivityManager::class.java) ?: return current
         val entries = manager.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXIT_RECORDS)
         val latest = current.reports.associateBy { it.kind }.toMutableMap()
@@ -102,6 +102,10 @@ internal object SystemExitReports {
             ) continue
             val report = render(entry, kind)
             if (previous?.timestamp != entry.timestamp || report.hasTrace) latest[kind] = report
+        }
+        val last = entries.firstOrNull { it.processName == context.packageName }
+        if (last?.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+            latest[CrashReportKind.NATIVE]?.takeIf { it.timestamp == last.timestamp }?.let { onLastNative?.invoke(it) }
         }
         return current.copy(reports = latest.values.sortedByDescending { it.timestamp })
     }

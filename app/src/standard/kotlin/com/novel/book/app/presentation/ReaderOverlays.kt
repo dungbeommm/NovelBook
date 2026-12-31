@@ -169,7 +169,10 @@ internal fun ReaderDialog(
         return
     }
     val window = LocalWindowInfo.current.containerSize
-    val largeScreen = with(LocalDensity.current) { window.width.toDp() >= 840.dp && window.height.toDp() >= 480.dp }
+    // Android dialog roots install the device density again. Forward the exact
+    // ReaderTheme value across this boundary, without applying the scale twice.
+    val density = LocalDensity.current
+    val largeScreen = with(density) { window.width.toDp() >= 840.dp && window.height.toDp() >= 480.dp }
     val baseCorner = if (largeScreen) DialogDefaults.CornerRadius
         else (getRoundedCorner() - DialogDefaults.outsideMargin.width).coerceIn(32.dp, 48.dp)
     val corner = baseCorner * (LocalMiuixAppearance.current.tuning().corner / 100f)
@@ -183,7 +186,7 @@ internal fun ReaderDialog(
         cornerRadius = corner,
     ) {
         ReaderDialogSystemBars()
-        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
+        CompositionLocalProvider(LocalDensity provides density, LocalInsideReaderWindow provides true, content = content)
     }
 }
 
@@ -224,14 +227,15 @@ internal fun ReaderBottomSheet(
         return
     }
     val corner = BottomSheetDefaults.cornerRadius * (LocalMiuixAppearance.current.tuning().corner / 100f)
+    val density = LocalDensity.current
     WindowBottomSheet(
         show = show,
         enableNestedScroll = enableNestedScroll,
         modifier = modifier.standardWindowShadow(corner),
         cornerRadius = corner,
         title = title,
-        startAction = startAction,
-        endAction = endAction,
+        startAction = startAction?.let { action -> { CompositionLocalProvider(LocalDensity provides density, content = action) } },
+        endAction = endAction?.let { action -> { CompositionLocalProvider(LocalDensity provides density, content = action) } },
         onDismissRequest = onDismissRequest,
         backgroundColor = readerSheetBackground(),
         insideMargin = safeMargin,
@@ -239,7 +243,7 @@ internal fun ReaderBottomSheet(
         sheetMaxWidth = sheetMaxWidth,
     ) {
         ReaderDialogSystemBars()
-        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = safeContent)
+        CompositionLocalProvider(LocalDensity provides density, LocalInsideReaderWindow provides true, content = safeContent)
     }
 }
 
@@ -301,6 +305,7 @@ internal fun ReaderAnchoredPopup(
     }
     Box {
         anchor()
+        val density = LocalDensity.current
         WindowListPopup(
             show = show,
             onDismissRequest = onDismissRequest,
@@ -310,12 +315,14 @@ internal fun ReaderAnchoredPopup(
             minWidth = minWidth,
         ) {
             ReaderDialogSystemBars()
-            Column(
-                Modifier.widthIn(min = minWidth, max = maxOf(minWidth, 288.dp))
-                    .width(IntrinsicSize.Max)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                content()
+            CompositionLocalProvider(LocalDensity provides density) {
+                Column(
+                    Modifier.widthIn(min = minWidth, max = maxOf(minWidth, 288.dp))
+                        .width(IntrinsicSize.Max)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    content()
+                }
             }
         }
     }

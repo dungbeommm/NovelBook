@@ -344,15 +344,17 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
 @Composable
 private fun MusicControls(music: LocalMusic, ui: UiState, compact: Boolean, gap: Dp? = null) {
     val tint = MiuixTheme.colorScheme.onSurface
+    val item = music.current?.id
+    val feedback = rememberSkipFeedback(item, ui.smoothAnimations)
     Row(Modifier.fillMaxWidth().padding(vertical = if (compact || gap != null) 0.dp else 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        TransportButton(52.dp, ui.smoothAnimations, onClick = music::previous) {
-            ReaderChapterSkipIcon(true, 25.dp, tint, "Bài trước")
+        TransportButton(52.dp, ui.smoothAnimations, onClick = feedback.click(true, item, music::previous)) {
+            ReaderChapterSkipIcon(true, 25.dp, tint, "Bài trước", feedback)
         }
         ReaderPlayPauseButton(music.playing, false, ui.smoothAnimations, if (compact) 56.dp else 76.dp,
             38.dp, tint, onClick = music::toggle)
-        TransportButton(52.dp, ui.smoothAnimations, onClick = music::next) {
-            ReaderChapterSkipIcon(false, 25.dp, tint, "Bài tiếp")
+        TransportButton(52.dp, ui.smoothAnimations, onClick = feedback.click(false, item, music::next)) {
+            ReaderChapterSkipIcon(false, 25.dp, tint, "Bài tiếp", feedback)
         }
     }
     if (gap != null) Spacer(Modifier.height(gap))

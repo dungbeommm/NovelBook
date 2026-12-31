@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
+internal val LocalAutomaticScale = staticCompositionLocalOf { 100 }
 internal val LocalMiuixAppearance = staticCompositionLocalOf { MiuixAppearance() }
 private val LocalReaderThemeSeed = staticCompositionLocalOf<Color?> { null }
 
@@ -88,6 +90,9 @@ fun ReaderTheme(
     appearance: MiuixAppearance = MiuixAppearance(),
     content: @Composable () -> Unit,
 ) {
+    val safe = com.novel.book.app.engine.RenderRecovery.restricted
+    val appearance = if (safe) appearance.withInterfaceMode(ReaderInterfaceMode.MIUIX)
+        .copy(backdropBlur = com.novel.book.app.presentation.MiuixBackdropBlur.OFF) else appearance
     val dark = when (uiTheme) {
         UiTheme.DARK -> true
         UiTheme.LIGHT -> false
@@ -105,14 +110,14 @@ fun ReaderTheme(
     }
     val controller = rememberReaderThemeController(dark, colorMode, themeSeed, appearance)
 
-    val styleConfig = remember(uiStyle, dark, amoledDark, coverRadius, smoothAnimations, appBlurDp) {
+    val styleConfig = remember(uiStyle, dark, amoledDark, coverRadius, smoothAnimations, appBlurDp, safe) {
         UiStyleConfig(
             style = uiStyle,
             isDark = dark,
             amoledDark = amoledDark,
             coverRadius = coverRadius,
             smoothAnimations = smoothAnimations,
-            appBlurDp = appBlurDp,
+            appBlurDp = if (safe) 0 else appBlurDp,
         )
     }
 
@@ -120,12 +125,17 @@ fun ReaderTheme(
     val textStyles = remember(fontFamily) { fontFamily?.let { defaultTextStyles().withFontFamily(it) } }
         ?: MiuixTheme.textStyles
     val deviceDensity = LocalDensity.current
-    val scaledDensity = remember(deviceDensity, appearance.scalePercent) {
-        Density(deviceDensity.density * appearance.scalePercent / 100f, deviceDensity.fontScale)
+    // Read the host window before overriding density. IME and system bars remain insets.
+    val window = LocalWindowInfo.current.containerSize
+    val automatic = MiuixAppearance.automaticScale(window.width, window.height, deviceDensity.density)
+    val percent = if (appearance.autoScale) automatic else appearance.scalePercent
+    val scaledDensity = remember(deviceDensity, percent) {
+        Density(deviceDensity.density * percent / 100f, deviceDensity.fontScale)
     }
     CompositionLocalProvider(
         LocalUiStyleConfig provides styleConfig,
         LocalMiuixAppearance provides appearance,
+        LocalAutomaticScale provides automatic,
         LocalGlassTuning provides appearance.tuning(),
         LocalFrostedMaterialTuning provides FrostedMaterialTuning(appearance.frostedCardBlur, appearance.frostedCardOpacity),
         LocalGlassRenderer provides when (appearance.effectiveInterfaceMode) {

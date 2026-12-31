@@ -44,7 +44,7 @@ internal fun BgEffectBackground(
     colorOverrides: List<Color?> = emptyList(),
     content: @Composable (BoxScope.() -> Unit),
 ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    if (com.novel.book.app.engine.RenderRecovery.restricted || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         val colors = MiuixTheme.colorScheme
         Box(
             modifier = modifier.background(Brush.verticalGradient(listOf(colors.surfaceContainerHigh, colors.surface))),

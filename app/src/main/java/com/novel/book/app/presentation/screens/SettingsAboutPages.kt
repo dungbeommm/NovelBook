@@ -137,7 +137,7 @@ internal fun SettingsAboutPage(
     }
     // About owns its OS3 background and records it separately from the logo
     // and scrolling controls, following the Miuix sample's layout.
-    val shaderSupported = isRuntimeShaderSupported()
+    val shaderSupported = !com.novel.book.app.engine.RenderRecovery.restricted && isRuntimeShaderSupported()
     val logoBackdrop = if (shaderSupported) rememberLayerBackdrop() else null
     val bottomInset = LocalBottomBarInset.current
     fun Modifier.heroFade(start: Float) = graphicsLayer {

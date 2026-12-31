@@ -576,7 +576,9 @@ internal fun BoxScope.GradientCoverArtwork(
     val mask = remember(clearUntil) {
         Brush.verticalGradient(clearUntil to Color.Transparent, (clearUntil + .14f) to Color.Black)
     }
-    if (isRuntimeShaderSupported()) {
+    if (com.novel.book.app.engine.RenderRecovery.restricted) {
+        cover(Modifier.matchParentSize())
+    } else if (isRuntimeShaderSupported()) {
         val layer = coverBackdrop ?: rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
         val ramp = remember(clearUntil) { ProgressiveBlur.Top.copy(startFraction = 1f, endFraction = clearUntil) }
         cover(Modifier.matchParentSize().layerBackdrop(layer))

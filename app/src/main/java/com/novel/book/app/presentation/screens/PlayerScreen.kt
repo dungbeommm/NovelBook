@@ -117,6 +117,8 @@ import com.novel.book.app.presentation.components.ReaderGlassActionBar
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.TransportButton
+import com.novel.book.app.presentation.components.SkipFeedback
+import com.novel.book.app.presentation.components.rememberSkipFeedback
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
@@ -1010,7 +1012,8 @@ private fun PlayerTransportRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChapterSkipButton(true, ui.playback.hasPrevious, ui.smoothAnimations, skipSize, vm::prevChapter)
+        val feedback = rememberSkipFeedback(ui.chapterNumber, ui.smoothAnimations, !ui.isBuffering, ui.chapterLoadError != null)
+        ChapterSkipButton(true, ui.playback.hasPrevious, ui.smoothAnimations, skipSize, feedback, ui.chapterNumber, vm::prevChapter)
 
         ReaderPlayPauseButton(
             playing = ui.isPlaying,
@@ -1022,15 +1025,15 @@ private fun PlayerTransportRow(
             onClick = vm::togglePlay,
         )
 
-        ChapterSkipButton(false, ui.playback.hasNext, ui.smoothAnimations, skipSize, vm::nextChapter)
+        ChapterSkipButton(false, ui.playback.hasNext, ui.smoothAnimations, skipSize, feedback, ui.chapterNumber, vm::nextChapter)
     }
 }
 
 @Composable
-private fun ChapterSkipButton(previous: Boolean, enabled: Boolean, smooth: Boolean, size: Dp, onClick: () -> Unit) {
+private fun ChapterSkipButton(previous: Boolean, enabled: Boolean, smooth: Boolean, size: Dp, feedback: SkipFeedback, item: Any, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val tint = if (enabled) colors.onSurface else colors.disabledOnSurface
-    TransportButton(size, smooth, enabled, onClick) {
-        ReaderChapterSkipIcon(previous, 25.dp, tint, if (previous) "Chương trước" else "Chương sau")
+    TransportButton(size, smooth, enabled, feedback.click(previous, item, onClick)) {
+        ReaderChapterSkipIcon(previous, 25.dp, tint, if (previous) "Chương trước" else "Chương sau", feedback)
     }
 }
