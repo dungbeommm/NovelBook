@@ -18,6 +18,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import android.media.MediaMetadataRetriever
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.graphicsLayer
@@ -156,17 +157,22 @@ internal fun MusicHeader(music: LocalMusic, header: ReaderSearchHeaderState) {
 @Composable
 internal fun AlbumArt(
     song: Song, modifier: Modifier, corner: androidx.compose.ui.unit.Dp = 10.dp,
+    missingCovers: android.util.LruCache<Song, Boolean>? = null,
+    active: Boolean = true,
     onArtwork: ((Bitmap?) -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     Box(modifier.clip(RoundedCornerShape(corner)).background(colors.primary.copy(alpha=.12f)),
         contentAlignment = Alignment.Center) {
         Icon(ReaderIcons.Audio,null,Modifier.fillMaxSize(.42f),tint=colors.primary)
+        if (missingCovers?.get(song) == true) return@Box
         val context = LocalContext.current
-        var readEmbedded by remember(song.id, song.artwork) { mutableStateOf(song.artwork.isBlank()) }
-        val data: Any? = if (!readEmbedded) song.artwork else key(song.id) {
+        val canRead by rememberUpdatedState(active)
+        var readEmbedded by remember(song) { mutableStateOf(song.artwork.isBlank()) }
+        val data: Any? = if (!readEmbedded) song.artwork else key(song) {
             val image by produceState<ByteArray?>(null) {
-                value = withContext(Dispatchers.IO) {
+                if (!canRead) snapshotFlow { canRead }.first { it }
+                val picture = withContext(if (missingCovers == null) Dispatchers.IO else metadataIo) {
                     runCatching {
                         val retriever = MediaMetadataRetriever()
                         try {
@@ -175,9 +181,14 @@ internal fun AlbumArt(
                         } finally {
                             retriever.release()
                         }
-                    }.getOrNull()
+                    }
                 }
-                if (value == null) onArtwork?.invoke(null)
+                // Only cache confirmed absence. A provider error may be transient.
+                value = picture.getOrNull()
+                if (value == null) {
+                    if (picture.isSuccess) missingCovers?.put(song, true)
+                    onArtwork?.invoke(null)
+                }
             }
             image
         }
@@ -297,7 +308,10 @@ internal class MusicListing(
     val source: List<Song>, val filter: MusicFilter, val rows: List<Song>,
     val groups: Map<String, List<Song>>, val names: List<String>, val visible: List<Song>,
     val index: Map<String, Int>,
-)
+) {
+    // Bounded to this library snapshot. Refreshing or changing filters invalidates misses.
+    val missingCovers by lazy { android.util.LruCache<Song, Boolean>(256) }
+}
 
 internal class MusicListingCache {
     var latest by mutableStateOf<MusicListing?>(null)
@@ -453,7 +467,10 @@ internal fun MusicLibrary(
     val headerCount = if (group == null) 0 else 1
     Box(Modifier.fillMaxSize()) {
         ReaderPullToRefresh(scrollBehavior = header.scrollBehavior, busy = music.loading, enabled = music.granted,
-            headerInset = top, onRefresh = music::pullRefresh) {
+            headerInset = top, onRefresh = {
+                listing?.missingCovers?.evictAll()
+                music.pullRefresh()
+            }) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
                 contentPadding = PaddingValues(top = top, bottom = bottom + 24.dp)) {
                 if (group != null) item {
@@ -467,7 +484,10 @@ internal fun MusicLibrary(
                         val members = groups.getValue(name)
                         ReaderBasicComponent(modifier = Modifier.padding(end = 20.dp), title = name,
                             summary = "${members.size} bài hát",
-                            startAction = { AlbumArt(members.first(), Modifier.padding(end = 12.dp).size(48.dp)) },
+                            startAction = {
+                                AlbumArt(members.first(), Modifier.padding(end = 12.dp).size(48.dp),
+                                    missingCovers = listing?.missingCovers, active = ready)
+                            },
                             onClick = { music.group = name })
                     }
                 } else {
@@ -482,7 +502,7 @@ internal fun MusicLibrary(
                                 .padding(start = 8.dp, end = 3.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AlbumArt(song, Modifier.size(48.dp), 6.dp)
+                            AlbumArt(song, Modifier.size(48.dp), 6.dp, missingCovers = listing?.missingCovers, active = ready)
                             Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
                                 Text(song.title,color=if(active) colors.primary else colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -595,7 +615,7 @@ internal fun musicQuality(filename: String, bitrate: Int, depth: Int = 0, rate: 
 }
 
 private val qualityCache by lazy { android.util.LruCache<Song, String>(512) }
-private val qualityIo by lazy { Dispatchers.IO.limitedParallelism(2) }
+private val metadataIo by lazy { Dispatchers.IO.limitedParallelism(2) }
 
 @Composable
 internal fun MusicQualityBadge(song: Song, active: Boolean = true) {
@@ -605,7 +625,7 @@ internal fun MusicQualityBadge(song: Song, active: Boolean = true) {
         if (!active) return@produceState
         if (android.os.Build.VERSION.SDK_INT >= 31 && qualityCache.get(song) == null &&
             (base == "SQ" || song.bitrate == 0 || song.filename.endsWith(".m4a", true))) {
-            value = withContext(qualityIo) {
+            value = withContext(metadataIo) {
                 runCatching {
                     val reader = MediaMetadataRetriever()
                     try {

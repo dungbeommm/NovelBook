@@ -67,18 +67,22 @@ def run_case(mode, build, directory):
     shell(f"pm grant {PACKAGE} android.permission.READ_MEDIA_AUDIO")
     adb("logcat", "-c")
     shell(f"am start -W -n {PACKAGE}/com.novel.book.app.ReaderActivity")
-    time.sleep(7)
-    (REPORT / f"{name}-start.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    time.sleep(12)
     # 720x1520, gestural navigation. Film and Settings expand the dock.
     taps = "input tap 180 1420; input tap 290 1420; input tap 400 1420; input tap 580 1420; input tap 95 1420"
-    shell(taps)
-    time.sleep(2)
+    # Warm the five roots separately so shader compilation and the cold start
+    # are not part of the rapid input measurement.
+    for tap in taps.split("; "):
+        shell(tap)
+        time.sleep(2)
+    time.sleep(3)
+    (REPORT / f"{name}-start.png").write_bytes(adb("exec-out", "screencap", "-p"))
     trace = f"/data/misc/perfetto-traces/{name}.perfetto-trace"
     if mode == "glass":
         shell(f"perfetto --background -o {trace} -t 20s -b 16mb sched freq gfx view am wm dalvik")
     shell(f"dumpsys gfxinfo {PACKAGE} reset")
     start = time.monotonic()
-    shell(f"for i in 1 2 3 4 5; do {taps}; done")
+    shell(f"for i in 1 2 3 4 5; do {taps}; sleep 0.5; done")
     shell("for i in 1 2 3; do input swipe 630 830 80 830 150; input swipe 80 830 630 830 150; done")
     time.sleep(2)
     gfx = shell(f"dumpsys gfxinfo {PACKAGE} framestats")

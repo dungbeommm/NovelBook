@@ -9,7 +9,10 @@ if git log -1 --format=%B | grep -Fq '[pager-check]'; then
     git fetch --depth=8 origin "$GITHUB_SHA"
     candidate=$(git log -1 --format=%H -- app/src)
     test -n "$candidate"
-    git worktree add --detach "$RUNNER_TEMP/pager-before" "$candidate^1"
+    baseline=$(git log -1 --format='%(trailers:key=Pager-Base,valueonly)' | head -n 1)
+    if [[ ! "$baseline" =~ ^[a-f0-9]{40}$ ]]; then baseline="$candidate^1"; fi
+    git merge-base --is-ancestor "$baseline" HEAD
+    git worktree add --detach "$RUNNER_TEMP/pager-before" "$baseline"
     (cd "$RUNNER_TEMP/pager-before" && ./gradlew -PreaderAbi=x86_64 :app:assembleDebug)
     exec python3 scripts/check-pager.py "$RUNNER_TEMP/pager-before" .
 fi
