@@ -8,6 +8,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicTest {
+    @Test fun libraryListingKeepsGroupsShuffleAndAlphabetInSync() {
+        val a = Song("a", "Ánh", "Minh", "Live", "A", "", 300)
+        val b = Song("b", "Đêm", "An", "Live", "B", "", 200)
+        val c = Song("c", "Mưa", "An", "Studio", "A", "", 100)
+        val songs = listOf(c, b, a)
+        val albums = MusicFilter(1, null, "", MusicSort.COUNT, true)
+        val grouped = buildMusicListing(songs, albums)
+        assertEquals(listOf("Live", "Studio"), grouped.names)
+        assertEquals(songs, grouped.rows)
+        assertEquals(listOf(b, a), grouped.groups["Live"])
+        assertTrue(grouped.visible.isEmpty())
+        val tracks = buildMusicListing(songs, albums.copy(group = "Live", sort = MusicSort.TITLE))
+        assertEquals(listOf(b, a), tracks.visible)
+        assertEquals(mapOf("D" to 0, "A" to 1), tracks.index)
+        val filtered = buildMusicListing(songs, MusicFilter(0, null, "MINH", MusicSort.ARTIST, false))
+        assertEquals(listOf(a), filtered.visible)
+        assertEquals(mapOf("M" to 0), filtered.index)
+    }
+
+    @Test fun replacingLibraryRebuildsPositionsForSameFilter() {
+        val songs = List(5000) { Song("$it", "Track $it", "Artist", "Album", "", "", it.toLong()) }
+        val filter = MusicFilter(0, null, "", MusicSort.DURATION, true)
+        val before = buildMusicListing(songs, filter)
+        val after = buildMusicListing(songs.dropLast(1), filter)
+        assertEquals("4999", before.visible.first().id)
+        assertEquals("4998", after.visible.first().id)
+        assertTrue(after.index.isEmpty())
+    }
+
     @Test fun musicVolumeAndBackdropAreIndependentOfReaderPreferences() {
         assertEquals(0f, musicVolume(-1f), 0f)
         assertEquals(1f, musicVolume(1.5f), 0f)

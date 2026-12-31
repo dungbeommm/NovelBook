@@ -175,7 +175,7 @@ internal fun GlassReaderScaffold(
                         .background(pageSurface),
                 ) {
                     // Record the fixed wallpaper behind the rail and the page's safe insets.
-                    if (wide && backdrop != null) ReaderWallpaperLayer(trackPagerMotion = false)
+                    if (wide && backdrop != null) ReaderWallpaperLayer()
                     val windowPadding = object : PaddingValues {
                         override fun calculateTopPadding(): Dp = 0.dp
                         override fun calculateBottomPadding(): Dp = 0.dp

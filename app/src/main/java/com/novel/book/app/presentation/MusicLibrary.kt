@@ -289,10 +289,71 @@ internal fun musicAccess(granted: Boolean, deniedPermanently: Boolean, importedO
     else -> MusicAccess.REQUEST
 }
 
+internal data class MusicFilter(
+    val category: Int, val group: String?, val query: String, val sort: MusicSort, val descending: Boolean,
+)
+
+internal class MusicListing(
+    val source: List<Song>, val filter: MusicFilter, val rows: List<Song>,
+    val groups: Map<String, List<Song>>, val names: List<String>, val visible: List<Song>,
+    val index: Map<String, Int>,
+)
+
+internal class MusicListingCache {
+    var latest by mutableStateOf<MusicListing?>(null)
+}
+
+// At most one CPU sort in flight, even if a previous Collator sort is finishing.
+private val listingDispatcher = Dispatchers.Default.limitedParallelism(1)
+
+internal fun buildMusicListing(songs: List<Song>, filter: MusicFilter): MusicListing {
+    val (category, group, query, sort, descending) = filter
+    val grouping = category != 0 && group == null
+    val rows = run {
+        if (query.isEmpty()) songs else songs.filter {
+            it.title.contains(query, true) || it.artist.contains(query, true) ||
+                it.album.contains(query, true) || it.folder.contains(query, true) || it.filename.contains(query, true)
+        }
+    }
+    val groups = run {
+        if (category == 0) emptyMap() else rows.groupBy {
+            when (category) { 1 -> it.album; 2 -> it.artist; else -> it.folder }
+        }
+    }
+    val names = if (!grouping) emptyList() else run {
+        val collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"))
+        val order = Comparator<String> { a, b ->
+            val count = if (sort == MusicSort.COUNT) groups.getValue(a).size.compareTo(groups.getValue(b).size) else 0
+            if (count == 0) collator.compare(a, b) else count
+        }
+        groups.keys.sortedWith(if (descending) order.reversed() else order)
+    }
+    val tracks = if (category == 0) rows else groups[group].orEmpty()
+    val visible = if (grouping) emptyList() else sortMusic(tracks, sort, descending)
+    val index = run {
+        val map = linkedMapOf<String, Int>()
+        if (grouping && sort == MusicSort.TITLE) names.forEachIndexed { i, name ->
+            map.putIfAbsent(musicInitial(name), i)
+        } else if (!grouping) visible.forEachIndexed { i, song ->
+            val key = when (sort) {
+                MusicSort.TITLE -> song.title
+                MusicSort.ARTIST -> song.artist
+                MusicSort.ALBUM -> song.album
+                MusicSort.FILE -> song.filename
+                else -> return@forEachIndexed
+            }
+            map.putIfAbsent(musicInitial(key), i)
+        }
+        map
+    }
+    return MusicListing(songs, filter, rows, groups, names, visible, index)
+}
+
 @Composable
 internal fun MusicLibrary(
     music: LocalMusic, padding: PaddingValues, header: ReaderSearchHeaderState,
     list: LazyListState, activePage: Boolean,
+    cache: MusicListingCache, settled: Boolean,
 ) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -306,7 +367,6 @@ internal fun MusicLibrary(
     var importedOnly by rememberSaveable(music.granted) { mutableStateOf(false) }
     var deniedPermanently by rememberSaveable(music.granted) { mutableStateOf(false) }
     val access = musicAccess(music.granted, deniedPermanently, importedOnly && music.songs.isNotEmpty())
-    LaunchedEffect(category, group, query, sort, descending) { list.scrollToItem(0) }
     BackHandler(activePage && !music.expanded && !music.queueVisible &&
         (header.isSearching || query.isNotEmpty() || group != null || importedOnly)) {
         when {
@@ -362,50 +422,33 @@ internal fun MusicLibrary(
         }
         return
     }
-    val rows = remember(music.songs, query) {
-        if (query.isEmpty()) music.songs else music.songs.filter {
-            it.title.contains(query, true) || it.artist.contains(query, true) ||
-                it.album.contains(query, true) || it.folder.contains(query, true) || it.filename.contains(query, true)
-        }
+    val songs = music.songs
+    val filter = MusicFilter(category, group, query, sort, descending)
+    val ready = activePage && settled
+    val cached = cache.latest
+    val current = cached?.source === songs && cached.filter == filter
+    LaunchedEffect(songs, filter, ready) {
+        if (!ready || current) return@LaunchedEffect
+        if (cached != null && cached.filter.query != query) delay(100)
+        val result = withContext(listingDispatcher) { buildMusicListing(songs, filter) }
+        if (cached != null && cached.filter != filter) list.requestScrollToItem(0)
+        cache.latest = result
     }
-    val groups = remember(rows, category) {
-        if (category == 0) emptyMap() else rows.groupBy {
-            when (category) { 1 -> it.album; 2 -> it.artist; else -> it.folder }
-        }
-    }
-    val names = remember(groups, sort, descending) {
-        val collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"))
-        val order = Comparator<String> { a, b ->
-            val count = if (sort == MusicSort.COUNT) groups.getValue(a).size.compareTo(groups.getValue(b).size) else 0
-            if (count == 0) collator.compare(a, b) else count
-        }
-        groups.keys.sortedWith(if (descending) order.reversed() else order)
-    }
-    val tracks = if (category == 0) rows else groups[group].orEmpty()
-    val visible = remember(tracks, sort, descending) { sortMusic(tracks, sort, descending) }
+    // Keep the old ordering while a new search is running, never across a library replacement.
+    val listing = cached?.takeIf { it.source === songs && it.filter.category == category && it.filter.group == group }
+    val names = listing?.names.orEmpty()
+    val groups = listing?.groups.orEmpty()
+    val visible = listing?.visible.orEmpty()
+    val index = listing?.index.orEmpty()
     val shuffleRequest = music.shuffleRequest
-    LaunchedEffect(shuffleRequest, activePage) {
-        if (activePage && shuffleRequest > 0) {
+    LaunchedEffect(shuffleRequest, ready, current) {
+        if (ready && current && shuffleRequest > 0) {
+            val shuffled = withContext(listingDispatcher) {
+                (if (grouping) listing?.rows.orEmpty() else visible).shuffled()
+            }
             music.shuffleRequest = 0
-            val shuffled = (if (grouping) rows else visible).shuffled()
             shuffled.firstOrNull()?.let { music.play(it, shuffled, open = false) }
         }
-    }
-    val index = remember(names, visible, sort, grouping) {
-        val map = linkedMapOf<String, Int>()
-        if (grouping && sort == MusicSort.TITLE) names.forEachIndexed { i, name ->
-            map.putIfAbsent(musicInitial(name), i)
-        } else if (!grouping) visible.forEachIndexed { i, song ->
-            val key = when (sort) {
-                MusicSort.TITLE -> song.title
-                MusicSort.ARTIST -> song.artist
-                MusicSort.ALBUM -> song.album
-                MusicSort.FILE -> song.filename
-                else -> return@forEachIndexed
-            }
-            map.putIfAbsent(musicInitial(key), i)
-        }
-        map
     }
     val headerCount = if (group == null) 0 else 1
     Box(Modifier.fillMaxSize()) {
@@ -443,7 +486,7 @@ internal fun MusicLibrary(
                             Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
                                 Text(song.title,color=if(active) colors.primary else colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    MusicQualityBadge(song)
+                                    MusicQualityBadge(song, ready)
                                     Text(song.artist, style = MiuixTheme.textStyles.footnote2,
                                         color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -459,7 +502,7 @@ internal fun MusicLibrary(
                         }
                     }
                 }
-                if (music.granted && visible.isEmpty() && (!grouping || names.isEmpty()) && !music.loading) item {
+                if (current && music.granted && visible.isEmpty() && (!grouping || names.isEmpty()) && !music.loading) item {
                     Text("Không tìm thấy bài hát", Modifier.padding(20.dp))
                 }
             }
@@ -555,10 +598,11 @@ private val qualityCache by lazy { android.util.LruCache<Song, String>(512) }
 private val qualityIo by lazy { Dispatchers.IO.limitedParallelism(2) }
 
 @Composable
-internal fun MusicQualityBadge(song: Song) {
+internal fun MusicQualityBadge(song: Song, active: Boolean = true) {
     val context = LocalContext.current
     val base = remember(song) { musicQuality(song.filename, song.bitrate, mime = song.mime) }
-    val label by key(song) { produceState(qualityCache.get(song) ?: base, song) {
+    val label by key(song) { produceState(qualityCache.get(song) ?: base, song, active) {
+        if (!active) return@produceState
         if (android.os.Build.VERSION.SDK_INT >= 31 && qualityCache.get(song) == null &&
             (base == "SQ" || song.bitrate == 0 || song.filename.endsWith(".m4a", true))) {
             value = withContext(qualityIo) {

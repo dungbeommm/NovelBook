@@ -532,7 +532,10 @@ private fun ReaderNavigationContent(
             // first; otherwise a later Back would reopen a stale search.
             if (vm.currentUi().currentTab == Tab.SEARCH) vm.goBack()
             if (tab != Tab.VIDEO) closeFilmSearch()
-            if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
+            if (vm.currentUi().currentTab != tab) {
+                // A → B → A can be coalesced into one frame with no tabIndex change.
+                navigationTarget.intValue = if (!pager.isScrollInProgress && pager.settledPage == page) -1 else page
+            }
             selectedLibraryStoryId = null
             vm.setTab(tab)
         }
@@ -762,7 +765,6 @@ private fun ReaderNavigationContent(
         LocalVideoReveal provides videoReveal,
     ) {
         ProvideReaderWallpaper(
-            refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
             animate = !videoExpanded && !videoReveal.morphing && !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
             Box(Modifier.fillMaxSize().onGloballyPositioned { videoReveal.viewport = it.readerBounds() }) {
@@ -1022,7 +1024,10 @@ private fun ReaderTabs(
     val surface = MiuixTheme.colorScheme.surface
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
-    val homeRecommendations = rememberHomeRecommendationContent(ui)
+    // Keep anchors and a single sorted music result beyond lazy page disposal.
+    val homeList = remember { LazyListState() }
+    val musicCache = remember(vm.music) { MusicListingCache() }
+    val homeRecommendations = rememberHomeRecommendationContent(ui, pagerSettled && ui.currentTab == Tab.HOME)
     val scrollBehaviors = tabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
     var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     val openEpubPicker = rememberLibraryEpubPicker(vm)
@@ -1046,7 +1051,7 @@ private fun ReaderTabs(
     val pageScrollConnection = if (crossAxis) PagerGestureNestedScrollConnection
         else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal)
 
-    LaunchedEffect(tabIndex, ui.backPreviewStyle) {
+    LaunchedEffect(pager, tabIndex, ui.backPreviewStyle) {
         if (tabIndex < 0 || (pager.currentPage == tabIndex && pager.currentPageOffsetFraction == 0f)) {
             if (tabIndex < 0 || navigationTarget.intValue == tabIndex) navigationTarget.intValue = -1
             return@LaunchedEffect
@@ -1088,7 +1093,7 @@ private fun ReaderTabs(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        ReaderPageBackdrop(trackPagerMotion = false) { backdropModifier ->
+        ReaderPageBackdrop { backdropModifier ->
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = wallpaperSurfaceColor(surface),
@@ -1140,7 +1145,7 @@ private fun ReaderTabs(
                             pageNestedScrollConnection = pageScrollConnection,
                             flingBehavior = fling,
                             verticalAlignment = Alignment.Top,
-                            beyondViewportPageCount = 1,
+                            beyondViewportPageCount = 0,
                             key = { tabs.getOrNull(it)?.name ?: "removed-$it" },
                         ) { index ->
                             val tab = tabs.getOrNull(index) ?: return@HorizontalPager
@@ -1158,8 +1163,9 @@ private fun ReaderTabs(
                                 Box(constraintsModifier) {
                                     val scrollBehavior = scrollBehaviors[index]
                                     when (tab) {
-                                        Tab.MUSIC -> MusicLibrary(vm.music, padding, musicHeader, musicList, ui.currentTab == Tab.MUSIC)
-                                        Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding,
+                                        Tab.MUSIC -> MusicLibrary(vm.music, padding, musicHeader, musicList, ui.currentTab == Tab.MUSIC,
+                                            musicCache, pagerSettled)
+                                        Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding, homeList, pagerSettled,
                                             if (ui.videoUnlocked) currentFilmState.library.history else emptyList(),
                                         ) { videoPlayback.openEpisode(it.source, it.title.id, it.episode) }
                                         Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker, selectedLibraryStoryId, onSelectLibraryStory)

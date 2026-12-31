@@ -91,14 +91,6 @@ internal val LocalHeaderBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal fun GlassReaderPageBackdrop(
     captureHeader: Boolean,
     content: @Composable (Modifier) -> Unit,
-) = GlassReaderPageBackdrop(captureHeader, trackPagerMotion = true, content = content)
-
-@Composable
-@RequiresApi(33)
-internal fun GlassReaderPageBackdrop(
-    captureHeader: Boolean,
-    trackPagerMotion: Boolean,
-    content: @Composable (Modifier) -> Unit,
 ) {
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val surface = MiuixTheme.colorScheme.surface
@@ -131,7 +123,7 @@ internal fun GlassReaderPageBackdrop(
         val pageInsets = LocalReaderPageHorizontalInsets.current
         val pageModifier = if (pageInsets == null) scene else scene.windowInsetsPadding(pageInsets)
         Box(Modifier.fillMaxSize()) {
-            ReaderWallpaperLayer(if (wallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(wallpaperBackdrop), trackPagerMotion)
+            ReaderWallpaperLayer(if (wallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(wallpaperBackdrop))
             content((if (scrollFeedback) pageModifier.scrollEndHaptic() else pageModifier).clipToBounds())
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
         }

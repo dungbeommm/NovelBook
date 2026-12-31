@@ -110,6 +110,10 @@ import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.openStoryDetailFromExplore
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -147,6 +151,8 @@ internal fun HomeScreen(
     suggestions: HomeRecommendationContent,
     scrollBehavior: ScrollBehavior,
     padding: PaddingValues,
+    homeList: LazyListState,
+    pagerSettled: Boolean,
     films: List<Watch>,
     playFilm: (Watch) -> Unit,
 ) {
@@ -163,7 +169,7 @@ internal fun HomeScreen(
             .distinctBy { it.id }
     }
     var recentTab by rememberSaveable { mutableIntStateOf(0) }
-    val recentMusic = vm.music.recent.take(6)
+    val recentMusic = remember(vm.music.recent) { vm.music.recent.take(6) }
     val recentFilms = remember(films) { recentMovies(films) }
     val novels = remember(resumeStories) { recentStories(resumeStories, comics = false) }
     val comicsHistory = remember(resumeStories) { recentStories(resumeStories, comics = true) }
@@ -185,7 +191,6 @@ internal fun HomeScreen(
     }
     var showRecommendationSettings by rememberSaveable { mutableStateOf(false) }
     val banner = remember(novels, comicsHistory) { bannerStories(novels.firstOrNull(), comicsHistory.firstOrNull()) }
-    val homeList = remember { LazyListState() }
     val audio = suggestions.audio
     val comics = suggestions.comics
     val reportHomeReady = LocalHomeLaunchReady.current
@@ -230,7 +235,7 @@ internal fun HomeScreen(
             item(key = "home_top") {
                 Column(Modifier.onGloballyPositioned { launch.placed = it.size.width > 0 && it.size.height > 0 },
                     verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    ResumeBanner(banner, song, vm, ui, homeList, launch, reportHomeReady != null)
+                    ResumeBanner(banner, song, vm, ui, homeList, launch, reportHomeReady != null, pagerSettled)
                     HomeRecommendations(
                         title = "Đề xuất truyện audio",
                         hasSource = audio.hasSource,
@@ -461,7 +466,8 @@ internal data class HomeRecommendationContent(
 )
 
 @Composable
-internal fun rememberHomeRecommendationContent(ui: UiState): HomeRecommendationContent {
+internal fun rememberHomeRecommendationContent(ui: UiState, active: Boolean): HomeRecommendationContent {
+    val ready = rememberUpdatedState(active)
     val context = LocalContext.current
     val settings = remember(context) { SettingsStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -491,8 +497,8 @@ internal fun rememberHomeRecommendationContent(ui: UiState): HomeRecommendationC
     val audioId = preferences?.audioId
     val comicId = preferences?.comicId
     return HomeRecommendationContent(
-        audio = rememberRecommendationFeed(audioSources, audioId, audioId?.let(categories::get), loaded, config, foreground),
-        comics = rememberRecommendationFeed(comicSources, comicId, comicId?.let(categories::get), loaded, config, foreground),
+        audio = rememberRecommendationFeed(audioSources, audioId, audioId?.let(categories::get), loaded, config, foreground, ready),
+        comics = rememberRecommendationFeed(comicSources, comicId, comicId?.let(categories::get), loaded, config, foreground, ready),
         loaded = loaded,
         selectSource = { comic, id -> scope.launch { settings.saveHomeRecommendationSource(comic, id) } },
         selectCategory = { sourceId, category -> scope.launch { settings.saveHomeRecommendationCategory(sourceId, category) } },
@@ -507,6 +513,7 @@ private fun rememberRecommendationFeed(
     loaded: Boolean,
     sourceConfig: Map<String, Map<String, String>>,
     foreground: Int,
+    ready: State<Boolean>,
 ): HomeRecommendationFeed {
     val activeSources = remember(sources, selectedId, loaded) {
         if (loaded) sources.filter { selectedId == null || it.id == selectedId }.take(2) else emptyList()
@@ -515,7 +522,7 @@ private fun rememberRecommendationFeed(
         sourceConfig.filterKeys { id -> activeSources.any { it.id == id } }
     }
     var retry by remember { mutableIntStateOf(0) }
-    val state = rememberHomeRecommendations(activeSources, activeConfig, categoryId, foreground, retry)
+    val state = rememberHomeRecommendations(activeSources, activeConfig, categoryId, foreground, retry, ready)
     return HomeRecommendationFeed(
         sources, selectedId, activeSources.isNotEmpty(), categoryId, activeConfig, state,
     ) { retry++ }
@@ -528,9 +535,12 @@ private fun rememberHomeRecommendations(
     categoryId: String?,
     foreground: Int,
     retry: Int,
+    ready: State<Boolean>,
 ): HomeRecommendationsState {
     val state by produceState(HomeRecommendationsState(), sources, sourceConfig, categoryId, foreground, retry) {
         if (foreground == 0) return@produceState
+        // Wait only before starting a request. Returning to Home must not restart it.
+        snapshotFlow { ready.value }.first { it }
         val existing = value.shelf?.takeIf { shelf -> shelf.categoryId == categoryId && sources.any { it.id == shelf.source.id } }
         value = HomeRecommendationsState(loading = sources.isNotEmpty(), shelf = existing)
         val shelf = withContext(Dispatchers.IO) {
@@ -620,7 +630,7 @@ internal class HomeLaunchFrame(storyCount: Int, hasSong: Boolean) {
 @Composable
 private fun ResumeBanner(
     stories: List<Story>, song: Song?, vm: PlayerViewModel, ui: UiState, list: LazyListState,
-    launch: HomeLaunchFrame, launching: Boolean,
+    launch: HomeLaunchFrame, launching: Boolean, pagerSettled: Boolean,
 ) {
     val first = stories.firstOrNull()
     val second = stories.getOrNull(1)
@@ -643,7 +653,7 @@ private fun ResumeBanner(
             derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < bannerPx }
         }
         val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-        val render = visible && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && ui.currentTab == Tab.HOME && !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
+        val render = (pagerSettled || launching) && visible && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && ui.currentTab == Tab.HOME && !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
             !vm.music.expanded && ui.standaloneSettingsRoute == null && ui.sheet == null
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
             if (split) {

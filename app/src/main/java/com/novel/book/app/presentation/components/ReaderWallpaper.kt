@@ -52,7 +52,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -243,11 +242,9 @@ internal class WallpaperViewport {
 internal val LocalReaderWallpaper = staticCompositionLocalOf<WallpaperScene?> { null }
 internal val LocalPageWallpaperBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
-private val LocalWallpaperMotion = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 @Composable
 internal fun ProvideReaderWallpaper(
-    refreshSignal: () -> Float,
     animate: Boolean,
     content: @Composable () -> Unit,
 ) {
@@ -283,12 +280,9 @@ internal fun ProvideReaderWallpaper(
         WallpaperScene(state, background, cardBackground, viewport, useShader, lightOverlayColor)
     }
     val backdrop = if (background != null && (useShader || (effect != null && supportsEffects))) rememberLayerBackdrop(backgroundColor = surface) else null
-    val motion by rememberUpdatedState(refreshSignal)
-    val readMotion = remember { { motion() } }
     CompositionLocalProvider(
         LocalReaderWallpaper provides scene,
         LocalFixedWallpaperBackdrop provides backdrop,
-        LocalWallpaperMotion provides readMotion,
     ) {
         Box(Modifier.fillMaxSize()) {
             if (background != null) {
@@ -382,11 +376,10 @@ private fun DrawScope.drawWallpaperOverlays(scene: WallpaperScene) {
 }
 
 @Composable
-internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier, trackPagerMotion: Boolean = true) {
+internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
     val scene = LocalReaderWallpaper.current ?: return
     val bitmap = scene.background ?: return
     val backdrop = LocalFixedWallpaperBackdrop.current
-    val motion = LocalWallpaperMotion.current
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var positionInRoot by remember { mutableStateOf(IntOffset.Zero) }
     Box(
@@ -398,9 +391,8 @@ internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier, trackP
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG)
                 val target = RectF()
                 onDrawBehind {
-                    // Moving page regions still invalidate their wallpaper sample. A fixed
-                    // sibling outside the pager has no changing coordinates to resample.
-                    if (trackPagerMotion) motion()
+                    // The layout callback tracks actual motion, including scroll and layer
+                    // transforms. Fixed regions do not subscribe to the root pager clock.
                     @Suppress("UNUSED_VARIABLE")
                     val regionPosition = positionInRoot
                     val region = coordinates?.takeIf { it.isAttached } ?: return@onDrawBehind
