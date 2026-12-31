@@ -78,7 +78,7 @@ internal fun SettingsWallpaperPage() {
     val photo = options.kind == WallpaperKind.IMAGE
     val available = !photo || wallpaper.hasImage
     val enabled = available && options.enabled && !importing
-    val canAnimate = isRuntimeShaderSupported()
+    val canAnimate = !com.novel.book.app.engine.RenderRecovery.restricted && isRuntimeShaderSupported()
     val palette = wallpaper.palettes[options.kind].orEmpty()
     var editingColor by remember(options.kind) { mutableStateOf<WallpaperColorSlot?>(null) }
     LazyColumn(

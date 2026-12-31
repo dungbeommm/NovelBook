@@ -19,7 +19,7 @@ import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import com.novel.book.app.engine.AppLogStore
 import com.novel.book.app.engine.AppLogger
-import com.novel.book.app.engine.SystemExitReports
+import com.novel.book.app.engine.RenderRecovery
 import com.novel.book.app.engine.Config
 import com.novel.book.app.engine.HttpClient
 import com.novel.book.app.engine.ReadingEngine
@@ -73,7 +73,7 @@ class NovelBookApplication : Application(), ImageLoaderFactory, ViewModelStoreOw
         UpdateCacheCleanup.onStartup(this)
         if (Build.VERSION.SDK_INT >= 30) {
             thread(isDaemon = true, name = "system-exit-reports") {
-                SystemExitReports.refresh(applicationContext)
+                RenderRecovery.check(applicationContext)
             }
         }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {

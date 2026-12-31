@@ -22,20 +22,20 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AddBookmark
 import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.AllSdCardData
-import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.SettingsFill
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
 import top.yukonga.miuix.kmp.icon.symbol.Audio
-import top.yukonga.miuix.kmp.icon.symbol.Music1
-import top.yukonga.miuix.kmp.icon.symbol.NextFill
-import top.yukonga.miuix.kmp.icon.symbol.PreviousFill
+import top.yukonga.miuix.kmp.icon.symbol.Music
+import top.yukonga.miuix.kmp.icon.symbol.SkipNextFill
+import top.yukonga.miuix.kmp.icon.symbol.SkipPreviousFill
 import top.yukonga.miuix.kmp.icon.symbol.PauseFill
 import top.yukonga.miuix.kmp.icon.symbol.PlayFill
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Book
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.Compass
 import top.yukonga.miuix.kmp.icon.symbol.Computer
@@ -47,13 +47,13 @@ import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Earphones
 import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.ErrorBold
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Hide
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.HtmlViewer
 import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.Info
@@ -64,7 +64,6 @@ import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.Lock
-import top.yukonga.miuix.kmp.icon.symbol.Microphone
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Movie
 import top.yukonga.miuix.kmp.icon.symbol.Notes
@@ -81,11 +80,11 @@ import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Read
 import top.yukonga.miuix.kmp.icon.symbol.Recent
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.icon.symbol.Remove1
-import top.yukonga.miuix.kmp.icon.symbol.Remove2
+import top.yukonga.miuix.kmp.icon.symbol.Export
+import top.yukonga.miuix.kmp.icon.symbol.RemoveCircle
 import top.yukonga.miuix.kmp.icon.symbol.EditSubtitle
 import top.yukonga.miuix.kmp.icon.symbol.SpeedConversion
-import top.yukonga.miuix.kmp.icon.symbol.SubtractSetCircleBottom
+import top.yukonga.miuix.kmp.icon.symbol.SubtractSmall
 import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.icon.symbol.RotateLeft
 import top.yukonga.miuix.kmp.icon.symbol.Save
@@ -95,7 +94,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.icon.symbol.Sleep
 import top.yukonga.miuix.kmp.icon.symbol.TimeLapse
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Sort
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.Theme
 import top.yukonga.miuix.kmp.icon.symbol.ThirdPartyAppsData
@@ -125,14 +124,14 @@ internal object ReaderIcons {
     val AddBookmark by lazy { MiuixIcons.Symbol.AddBookmark.toImageVector() }
     val Ai by lazy { MiuixIcons.Symbol.Ai.toImageVector() }
     val AllSdCardData by lazy { MiuixIcons.Symbol.AllSdCardData.toImageVector() }
-    val AppSettings by lazy { MiuixIcons.Symbol.AppSettings.toImageVector() }
+    val AppSettings by lazy { MiuixIcons.Symbol.SettingsFill.toImageVector() }
     val ArrowDown by lazy { MiuixIcons.Symbol.ArrowDown.toImageVector() }
     val AuthenticityCheck by lazy { MiuixIcons.Symbol.AuthenticityCheck.toImageVector() }
     val Back by lazy { MiuixIcons.Symbol.Back.toImageVector() }
     val Audio by lazy { MiuixIcons.Symbol.Audio.toImageVector() }
     val DrawerListHandle by lazy { MiuixIcons.Symbol.DrawerListHandle.toImageVector() }
     val Music1 by lazy {
-        val note = MiuixIcons.Symbol.Music1.toImageVector()
+        val note = MiuixIcons.Symbol.Music.toImageVector()
         // Keep the outer silhouette of the Miuix note for the filled navigation glyph.
         val path = (note.root[0] as? VectorPath)?.pathData ?: return@lazy note
         val end = path.indexOf(PathNode.Close)
@@ -142,15 +141,15 @@ internal object ReaderIcons {
             addPath(path.subList(0, end + 1), fill = SolidColor(Color.Black))
         }.build()
     }
-    val MusicNext by lazy { MiuixIcons.Symbol.NextFill.toImageVector() }
-    val MusicPrevious by lazy { MiuixIcons.Symbol.PreviousFill.toImageVector() }
+    val MusicNext by lazy { MiuixIcons.Symbol.SkipNextFill.toImageVector() }
+    val MusicPrevious by lazy { MiuixIcons.Symbol.SkipPreviousFill.toImageVector() }
     val MusicPause by lazy { MiuixIcons.Symbol.PauseFill.toImageVector() }
     val MusicPlay by lazy { MiuixIcons.Symbol.PlayFill.toImageVector() }
     val TimeLapse by lazy { MiuixIcons.Symbol.TimeLapse.toImageVector() }
     val Book by lazy { MiuixIcons.Symbol.Book.toImageVector() }
     val ChevronBackward by lazy { MiuixIcons.Symbol.ChevronBackward.toImageVector() }
     val ChevronForward by lazy { MiuixIcons.Symbol.ChevronForward.toImageVector() }
-    val Close1 by lazy { MiuixIcons.Symbol.Close1.toImageVector() }
+    val Close1 by lazy { MiuixIcons.Symbol.Close.toImageVector() }
     val CloudFill by lazy { MiuixIcons.Symbol.CloudFill.toImageVector() }
     val Compass by lazy { MiuixIcons.Symbol.Compass.toImageVector() }
     val Computer by lazy { MiuixIcons.Symbol.Computer.toImageVector() }
@@ -162,13 +161,13 @@ internal object ReaderIcons {
     val Download by lazy { MiuixIcons.Symbol.Download.toImageVector() }
     val Earphones by lazy { MiuixIcons.Symbol.Earphones.toImageVector() }
     val Edit by lazy { MiuixIcons.Symbol.Edit.toImageVector() }
-    val Error1 by lazy { MiuixIcons.Symbol.Error1.toImageVector() }
+    val Error1 by lazy { MiuixIcons.Symbol.ErrorBold.toImageVector() }
     val ExpandLess by lazy { MiuixIcons.Symbol.ExpandLess.toImageVector() }
-    val ExpandMore1 by lazy { MiuixIcons.Symbol.ExpandMore1.toImageVector() }
+    val ExpandMore1 by lazy { MiuixIcons.Symbol.ExpandMore.toImageVector() }
     val Folder by lazy { MiuixIcons.Symbol.Folder.toImageVector() }
     val Forward by lazy { MiuixIcons.Symbol.Forward.toImageVector() }
     val Hide by lazy { MiuixIcons.Symbol.Hide.toImageVector() }
-    val HomeScreen by lazy { MiuixIcons.Symbol.HomeScreen.toImageVector() }
+    val HomeScreen by lazy { MiuixIcons.Symbol.HomeFill.toImageVector() }
     val HtmlViewer by lazy { MiuixIcons.Symbol.HtmlViewer.toImageVector() }
     val Import by lazy { MiuixIcons.Symbol.Import.toImageVector() }
     val Info by lazy { MiuixIcons.Symbol.Info.toImageVector() }
@@ -182,7 +181,7 @@ internal object ReaderIcons {
     val Link by lazy { MiuixIcons.Symbol.Link.toImageVector() }
     val ListView by lazy { MiuixIcons.Symbol.ListView.toImageVector() }
     val Lock by lazy { MiuixIcons.Symbol.Lock.toImageVector() }
-    val Microphone by lazy { MiuixIcons.Symbol.Microphone.toImageVector() }
+    val Microphone by lazy { MiuixIcons.Symbol.MicFill.toImageVector() }
     val More by lazy { MiuixIcons.Symbol.More.toImageVector() }
     val Movie by lazy { MiuixIcons.Symbol.Movie.toImageVector() }
     val Notes by lazy { MiuixIcons.Symbol.Notes.toImageVector() }
@@ -212,10 +211,10 @@ internal object ReaderIcons {
     val Recent by lazy { MiuixIcons.Symbol.Recent.toImageVector() }
     val Refresh by lazy { MiuixIcons.Symbol.Refresh.toImageVector() }
     val EditSubtitle by lazy { MiuixIcons.Symbol.EditSubtitle.toImageVector() }
-    val Remove2 by lazy { MiuixIcons.Symbol.Remove2.toImageVector() }
-    val Remove1 by lazy { MiuixIcons.Symbol.Remove1.toImageVector() }
+    val Remove2 by lazy { MiuixIcons.Symbol.RemoveCircle.toImageVector() }
+    val Remove1 by lazy { MiuixIcons.Symbol.Export.toImageVector() }
     val SpeedConversion by lazy { MiuixIcons.Symbol.SpeedConversion.toImageVector() }
-    val Minus by lazy { MiuixIcons.Symbol.SubtractSetCircleBottom.toImageVector() }
+    val Minus by lazy { MiuixIcons.Symbol.SubtractSmall.toImageVector() }
     val Reset by lazy { MiuixIcons.Symbol.Reset.toImageVector() }
     val RotateLeft by lazy { MiuixIcons.Symbol.RotateLeft.toImageVector() }
     val Save by lazy { MiuixIcons.Symbol.Save.toImageVector() }
@@ -224,7 +223,7 @@ internal object ReaderIcons {
     val Share by lazy { MiuixIcons.Symbol.Share.toImageVector() }
     val Show by lazy { MiuixIcons.Symbol.Show.toImageVector() }
     val Sleep by lazy { MiuixIcons.Symbol.Sleep.toImageVector() }
-    val Sort1 by lazy { MiuixIcons.Symbol.Sort1.toImageVector() }
+    val Sort1 by lazy { MiuixIcons.Symbol.Sort.toImageVector() }
     val SoundWave by lazy { MiuixIcons.Symbol.SoundWave.toImageVector() }
     val Theme by lazy { MiuixIcons.Symbol.Theme.toImageVector() }
     val ThirdPartyAppsData by lazy { MiuixIcons.Symbol.ThirdPartyAppsData.toImageVector() }

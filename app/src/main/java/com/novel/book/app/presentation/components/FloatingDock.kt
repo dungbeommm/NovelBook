@@ -474,7 +474,8 @@ internal fun ReaderMiniPlayer(
     val openPlayer = rememberOpenMiniPlayer(vm, story)
     val label = if (story.isComic || ui.isTextReader) "Mở trình đọc" else "Mở trình phát"
     ReaderSessionMiniPlayer(
-        sessionKey = story.id, title = story.title,
+        sessionKey = story.id, skipItem = ui.chapterNumber,
+        skipReady = !ui.isBuffering, skipFailed = ui.chapterLoadError != null, title = story.title,
         subtitle = if (story.isComic && ui.comicImages.isNotEmpty()) {
             "${ui.comicChapterLabel} · Trang ${ui.comicPageIndex + 1}/${ui.comicImages.size}"
         } else ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
@@ -507,6 +508,7 @@ internal fun ReaderSessionMiniPlayer(
     listLabel: String, openList: () -> Unit, listEnabled: Boolean = true,
     previousLabel: String = "Chương trước", nextLabel: String = "Chương sau",
     trailingNext: Boolean = false,
+    skipItem: Any = sessionKey, skipReady: Boolean = true, skipFailed: Boolean = false,
     revealModifier: Modifier = Modifier,
     labelBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     artwork: @Composable (Modifier, Dp, Dp) -> Unit,
@@ -514,6 +516,7 @@ internal fun ReaderSessionMiniPlayer(
     subtitleContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
+    val feedback = rememberSkipFeedback(skipItem, smooth, skipReady, skipFailed)
     val swipe = remember(sessionKey, interactive && (canGoBack || canGoForward), smooth) { ChapterSwipe() }
     val chapterMotion = Modifier.chapterSwipe(swipe, previous, next, canGoBack, canGoForward, interactive, smooth)
     if (compact) {
@@ -527,16 +530,14 @@ internal fun ReaderSessionMiniPlayer(
                 modifier = Modifier.semantics { contentDescription = openLabel }) {
                 artwork(Modifier, if (wide) 36.dp else 30.dp, 8.dp)
             }
-            IconButton(onClick = previous, enabled = interactive && canGoBack, minWidth = 44.dp, minHeight = 44.dp) {
+            TransportButton(44.dp, smooth, interactive && canGoBack, feedback.click(true, skipItem, previous)) {
                 val tint = if (canGoBack) colors.onSurfaceContainer else colors.disabledOnSurface
-                if (trailingNext) Icon(ReaderIcons.MusicPrevious, previousLabel, Modifier.size(20.dp), tint = tint)
-                else ReaderChapterSkipIcon(previous = true, size = 20.dp, tint = tint, contentDescription = previousLabel)
+                ReaderChapterSkipIcon(true, 20.dp, tint, previousLabel, feedback)
             }
             mainAction(22.dp)
-            IconButton(onClick = next, enabled = interactive && canGoForward, minWidth = 44.dp, minHeight = 44.dp) {
+            TransportButton(44.dp, smooth, interactive && canGoForward, feedback.click(false, skipItem, next)) {
                 val tint = if (canGoForward) colors.onSurfaceContainer else colors.disabledOnSurface
-                if (trailingNext) Icon(ReaderIcons.MusicNext, nextLabel, Modifier.size(20.dp), tint = tint)
-                else ReaderChapterSkipIcon(previous = false, size = 20.dp, tint = tint, contentDescription = nextLabel)
+                ReaderChapterSkipIcon(false, 20.dp, tint, nextLabel, feedback)
             }
         }
         return
@@ -581,8 +582,9 @@ internal fun ReaderSessionMiniPlayer(
         }
         mainAction(24.dp)
         if (trailingNext) {
-            IconButton(onClick = next, enabled = interactive && canGoForward, minWidth = 44.dp, minHeight = 44.dp) {
-                Icon(ReaderIcons.MusicNext, nextLabel, modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
+            TransportButton(44.dp, smooth, interactive && canGoForward, feedback.click(false, skipItem, next)) {
+                val tint = if (canGoForward) colors.onSurfaceContainer else colors.disabledOnSurface
+                ReaderChapterSkipIcon(false, 22.dp, tint, nextLabel, feedback)
             }
         } else {
             IconButton(onClick = openList, enabled = interactive && listEnabled, minWidth = 44.dp, minHeight = 44.dp) {

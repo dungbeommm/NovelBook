@@ -43,6 +43,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.novel.book.app.model.FrameRateMode
 import com.novel.book.app.model.Tab
+import com.novel.book.app.engine.RenderRecovery
 import com.novel.book.app.presentation.ReaderNavigation
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.video.VideoEntryRoute
@@ -138,7 +139,7 @@ class ReaderActivity : ComponentActivity() {
             LaunchedEffect(videoExpanded, videoFull, videoPip, ui.videoUnlocked, filmOptions.autoLandscape) {
                 updateVideoWindow(videoExpanded && ui.videoUnlocked, videoFull, filmOptions.autoLandscape)
             }
-            val mainReady = ui.settingsLoaded && (launchRouteReady.value || !freshLauncherEntry)
+            val mainReady = !RenderRecovery.checking && ui.settingsLoaded && (launchRouteReady.value || !freshLauncherEntry)
             val splashVisible = freshLauncherEntry && !launchAnimationFinished.value
             val awaitHome = splashVisible && ui.currentTab == Tab.HOME &&
                 ui.standaloneSettingsRoute == null && !ui.isPlayerOpen && !ui.storyDetail.isOpen
@@ -188,6 +189,17 @@ class ReaderActivity : ComponentActivity() {
                             appBlurDp = ui.appBlur,
                             appearance = ui.miuixAppearance,
                         ) {
+                            if (RenderRecovery.active && !splashVisible) {
+                                androidx.compose.runtime.DisposableEffect(Unit) {
+                                    val warning = android.app.AlertDialog.Builder(this@ReaderActivity)
+                                        .setTitle("Chế độ hiển thị an toàn")
+                                        .setMessage("Vulkan gặp lỗi VK_ERROR_DEVICE_LOST trên RenderThread. NovelBook đã tạm tắt kính, làm mờ và nền động trong lần mở này. Cài đặt của bạn vẫn được giữ nguyên.")
+                                        .setPositiveButton("Tiếp tục an toàn", null)
+                                        .setNegativeButton("Khôi phục hiệu ứng") { _, _ -> RenderRecovery.restore() }
+                                        .show()
+                                    onDispose { warning.dismiss() }
+                                }
+                            }
                             val readerColors = MiuixTheme.colorScheme
                             SideEffect { BrowserReaderPalette.colors = readerColors }
                             val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && !ui.isTextReader && ui.comicImages.isEmpty()) {

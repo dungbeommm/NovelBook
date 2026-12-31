@@ -90,6 +90,9 @@ fun ReaderTheme(
     appearance: MiuixAppearance = MiuixAppearance(),
     content: @Composable () -> Unit,
 ) {
+    val safe = com.novel.book.app.engine.RenderRecovery.restricted
+    val appearance = if (safe) appearance.withInterfaceMode(ReaderInterfaceMode.MIUIX)
+        .copy(backdropBlur = com.novel.book.app.presentation.MiuixBackdropBlur.OFF) else appearance
     val dark = when (uiTheme) {
         UiTheme.DARK -> true
         UiTheme.LIGHT -> false
@@ -107,14 +110,14 @@ fun ReaderTheme(
     }
     val controller = rememberReaderThemeController(dark, colorMode, themeSeed, appearance)
 
-    val styleConfig = remember(uiStyle, dark, amoledDark, coverRadius, smoothAnimations, appBlurDp) {
+    val styleConfig = remember(uiStyle, dark, amoledDark, coverRadius, smoothAnimations, appBlurDp, safe) {
         UiStyleConfig(
             style = uiStyle,
             isDark = dark,
             amoledDark = amoledDark,
             coverRadius = coverRadius,
             smoothAnimations = smoothAnimations,
-            appBlurDp = appBlurDp,
+            appBlurDp = if (safe) 0 else appBlurDp,
         )
     }
 

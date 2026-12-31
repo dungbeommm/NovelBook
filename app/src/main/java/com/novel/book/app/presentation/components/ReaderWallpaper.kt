@@ -251,9 +251,10 @@ internal fun ProvideReaderWallpaper(
     animate: Boolean,
     content: @Composable () -> Unit,
 ) {
+    val safe = com.novel.book.app.engine.RenderRecovery.restricted
     val context = LocalContext.current.applicationContext
     val state = remember(context) { ReaderWallpaperState(context) }
-    val options = state.options
+    val options = if (safe) state.options.copy(enabled = false) else state.options
     val effect = options.kind.takeIf { options.enabled && it != WallpaperKind.IMAGE }
     val showImage = state.hasImage && options.enabled && options.kind == WallpaperKind.IMAGE
     val original by produceState<Bitmap?>(null, state, state.imageRevision, showImage) {
@@ -262,8 +263,8 @@ internal fun ProvideReaderWallpaper(
     val surface = MiuixTheme.colorScheme.surface
     val accent = MiuixTheme.colorScheme.primary
     val fallback = remember(effect, surface, accent) { effect?.let { staticWallpaper(it, surface, accent) } }
-    val source = if (showImage) original else fallback
-    val supportsEffects = isRuntimeShaderSupported()
+    val source = if (safe) null else if (showImage) original else fallback
+    val supportsEffects = !safe && isRuntimeShaderSupported()
     val style = LocalMiuixAppearance.current
     val useShader = (LocalReaderBlurEnabled.current || useGlassCards()) && supportsEffects
     val background = if (useShader) source else rememberWallpaperBlur(source, options.blur)
