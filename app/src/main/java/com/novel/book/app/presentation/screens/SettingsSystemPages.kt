@@ -1,5 +1,11 @@
 package com.novel.book.app.presentation.screens
 import android.content.Intent
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import android.os.Build
 import android.provider.Settings
 import java.text.DateFormat
@@ -148,7 +154,32 @@ internal fun SettingsStoragePage(
     onDismissReminderEditor: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    LaunchedEffect(Unit) { vm.refreshStatsAndStorage() }
+    val music = vm.music
+    val resolver = LocalContext.current.contentResolver
+    val monitorScope = rememberCoroutineScope()
+    LaunchedEffect(vm) {
+        vm.refreshStatsAndStorage()
+        if (!music.loading) music.refresh()
+    }
+    DisposableEffect(resolver, music.granted) {
+        var pending: Job? = null
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                pending?.cancel()
+                pending = monitorScope.launch {
+                    delay(500)
+                    music.refresh()
+                }
+            }
+        }
+        val registered = music.granted && runCatching {
+            resolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
+        }.isSuccess
+        onDispose {
+            pending?.cancel()
+            if (registered) resolver.unregisterContentObserver(observer)
+        }
+    }
     val storage = ui.storageStats
     val reminderMiB = ui.miuixAppearance.storageReminderMiB
     val bytesPerMiB = 1024L * 1024L
@@ -165,6 +196,7 @@ internal fun SettingsStoragePage(
         ReaderStorageBand("Ảnh bìa", "Bộ nhớ đệm ảnh bìa đã tải", storage.coverCacheBytes),
         ReaderStorageBand("Dữ liệu trình duyệt", "Lịch sử, cookie và bộ nhớ đệm", storage.browserDataBytes),
         ReaderStorageBand("Dữ liệu đọc và thư viện", "Tiến độ chương, tủ sách và quy tắc", storage.databaseBytes),
+        ReaderStorageBand("Dữ liệu nhạc của ứng dụng", "Lời bài hát, cài đặt và lịch sử nghe.", storage.localMusicBytes),
     )
     var selectedBand by rememberSaveable { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -222,6 +254,20 @@ internal fun SettingsStoragePage(
                 if (index == 1) onOpenVoiceModels() else selectedBand = index
             }
         }
+        item("device_music") {
+            val device = music.deviceStorage
+            val summary = when {
+                music.loading || device == null -> "Đang đo thư viện nhạc…"
+                !device.granted && device.bytes > 0 -> "Chưa cấp quyền đọc nhạc. Tệp đã thêm: ${formatByteSize(device.bytes)}."
+                !device.granted -> "Chưa cấp quyền đọc nhạc trên thiết bị."
+                device.incomplete && device.bytes > 0 -> "Đã đo ${formatByteSize(device.bytes)}. Một số tệp chưa đọc được kích thước."
+                device.incomplete -> "Chưa đọc được đầy đủ kích thước tệp nhạc."
+                else -> "${formatByteSize(device.bytes)} · Không tính vào dung lượng ứng dụng"
+            }
+            SettingsPreferenceGroup {
+                BasicComponent(title = "Nhạc trên thiết bị", summary = summary)
+            }
+        }
         item("storage_actions") {
             Column {
                 SettingsSubHeader("Quản lý dữ liệu")
@@ -256,6 +302,13 @@ internal fun SettingsStoragePage(
         if (info != null) {
             Text(info.description, Modifier.padding(bottom = 8.dp), color = colors.onSurfaceVariantSummary)
             Text("Dung lượng: ${if (measured) formatByteSize(info.bytes) else "Đang đo"}")
+            if (info.label == "Nhạc local") {
+                val songs = vm.music.songs
+                val mediaBytes = remember(songs) { songs.sumOf { it.sizeBytes } }
+                Text("${songs.size} bài hát trong thư viện · ${formatByteSize(mediaBytes)}",
+                    modifier = Modifier.padding(top = 8.dp))
+                Text("Tệp nhạc được giữ ở vị trí gốc.", color = colors.onSurfaceVariantSummary)
+            }
         }
     }
     var draft by remember(reminderMiB, showReminderEditor) { mutableFloatStateOf(reminderMiB.toFloat()) }
@@ -972,7 +1025,7 @@ internal fun SettingsExtensionsPage(
         ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
             showImportSheet = true
         },
-        ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
+        ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.UpdateFill) {
             vm.refreshExtensionStatus()
             shownRepos.forEach { repo ->
                 vm.refreshNovelBookRepo(repo.url) { message, isError ->

@@ -29,6 +29,8 @@ import com.novel.book.app.presentation.ReaderDialog
 import java.util.Locale
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -58,6 +60,7 @@ internal fun PreciseSliderPreference(
     onReset: (() -> Unit)? = null,
     defaultText: String? = null,
     bottomAction: (@Composable () -> Unit)? = null,
+    sliderRow: (@Composable () -> Unit)? = null,
     endActions: (@Composable RowScope.() -> Unit)? = null,
     startAction: (@Composable () -> Unit)? = null,
     sliderHeight: Dp = SliderDefaults.MinHeight,
@@ -71,7 +74,22 @@ internal fun PreciseSliderPreference(
     val unitText = if (inputUnit.isEmpty()) "" else " $inputUnit"
     val resetLabel = defaultText ?: valueText(default)
 
-    SliderPreference(
+    val editValue = {
+        input.setTextAndPlaceCursorAtEnd(sliderInput(value.coerceIn(valueRange.start, valueRange.endInclusive), decimalPlaces))
+        resetSelected = false
+        showDialog = true
+    }
+    if (sliderRow != null) {
+        ReaderArrowPreference(
+            title = title, summary = summary, modifier = modifier, startAction = startAction,
+            endActions = {
+                Text(valueText(value), style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantActions)
+            },
+            bottomAction = sliderRow, enabled = enabled, insideMargin = insideMargin,
+            onClick = editValue, holdDownState = showDialog,
+        )
+    } else SliderPreference(
         title = title,
         summary = summary,
         value = value,
@@ -89,11 +107,7 @@ internal fun PreciseSliderPreference(
         startAction = startAction,
         sliderHeight = sliderHeight,
         insideMargin = insideMargin,
-        onClick = {
-            input.setTextAndPlaceCursorAtEnd(sliderInput(value.coerceIn(valueRange.start, valueRange.endInclusive), decimalPlaces))
-            resetSelected = false
-            showDialog = true
-        },
+        onClick = editValue,
         holdDownState = showDialog,
     )
 

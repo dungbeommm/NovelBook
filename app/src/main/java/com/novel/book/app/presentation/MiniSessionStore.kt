@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal enum class MiniKind { AUDIO, TEXT, COMIC, FILM, NONE }
+internal enum class MiniKind { AUDIO, TEXT, COMIC, FILM, MUSIC, NONE }
 
 internal data class MiniSession(val kind: MiniKind, val id: String) {
     companion object {
@@ -30,6 +30,22 @@ internal data class MiniSession(val kind: MiniKind, val id: String) {
 internal fun UiState.readerSession(): MiniSession {
     val story = activeStory?.takeUnless { it.id == placeholderStory.id } ?: return MiniSession.Empty
     return MiniSession.reading(story.id, story.isComic, isTextReader)
+}
+
+// Music has its own live controller. Keep an explicitly opened reader selected
+// across track changes, but let audio and film replace it as before.
+internal fun MiniSession?.ownerAfter(next: MiniSession): MiniSession =
+    if (next.kind == MiniKind.MUSIC && this != null &&
+        (kind == MiniKind.TEXT || kind == MiniKind.COMIC)) this else next
+
+internal enum class MusicDock { HIDDEN, FULL, COVER }
+
+internal fun MiniSession?.musicDock(reader: MiniSession?, hasMusic: Boolean): MusicDock = when {
+    !hasMusic -> MusicDock.HIDDEN
+    this?.kind == MiniKind.MUSIC -> MusicDock.FULL
+    this == null || (kind != MiniKind.TEXT && kind != MiniKind.COMIC) -> MusicDock.HIDDEN
+    reader == null || reader != this || id.isBlank() -> MusicDock.FULL
+    else -> MusicDock.COVER
 }
 
 internal fun opensMiniPlayer(
@@ -65,7 +81,8 @@ internal class MiniSessionStore(app: Application, scope: CoroutineScope) {
     }
 
     fun select(next: MiniSession) {
-        if (current.value == next) return
+        val owner = current.value
+        if (owner == owner.ownerAfter(next)) return
         current.value = next
         changes.trySend(next)
     }

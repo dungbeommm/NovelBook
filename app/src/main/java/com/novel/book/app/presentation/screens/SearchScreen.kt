@@ -72,6 +72,7 @@ import com.novel.book.app.video.filmPageForCopy
 import com.novel.book.app.video.filmSourceLabel
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import android.content.ClipData
 import android.content.ClipboardManager
 import kotlinx.coroutines.CancellationException
@@ -249,8 +250,7 @@ fun SearchScreen(
                         state = gridState,
                         columns = when {
                             isLink -> GridCells.Fixed(1)
-                            isComicSource && wide -> GridCells.Adaptive(155.dp)
-                            isComicSource -> GridCells.Fixed(2)
+                            isComicSource -> GridCells.Adaptive(if (wide) 144.dp else 132.dp)
                             wide -> GridCells.Adaptive(265.dp)
                             else -> GridCells.Fixed(1)
                         },
@@ -261,7 +261,7 @@ fun SearchScreen(
                             top = padding.calculateTopPadding() + 8.dp,
                             bottom = (if (!isLink && hits.isNotEmpty()) 80.dp else 24.dp) + LocalBottomBarInset.current,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isComicSource) 12.dp else if (wide) 8.dp else 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (isLink) {
@@ -665,43 +665,33 @@ private fun ComicSearchResultCard(
         insideMargin = PaddingValues(0.dp),
         onClick = onOpen,
     ) {
-        CoverArt(
-            colorHex = CoverDefaults.colorForKey(hit.url),
-            imageUrl = hit.coverUrl,
-            bookUrl = hit.url,
-            modifier = Modifier.fillMaxWidth().aspectRatio(0.76f),
-            corner = 0.dp,
-            sizeHintPx = 320,
-            fallbackKey = hit.url,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    hit.title,
-                    style = MiuixTheme.textStyles.body1,
-                    minLines = 2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    subtitle,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        var height by remember { mutableStateOf(0) }
+        var caption by remember { mutableStateOf(0) }
+        Box(Modifier.fillMaxWidth().aspectRatio(.68f).onSizeChanged { height = it.height }) {
+            GradientCoverArtwork(clearUntil = coverClearFraction(height, caption)) { artwork ->
+                CoverArt(
+                    colorHex = CoverDefaults.colorForKey(hit.url),
+                    imageUrl = hit.coverUrl, bookUrl = hit.url, modifier = artwork,
+                    corner = 0.dp, sizeHintPx = 420, fallbackKey = hit.url,
                 )
             }
-            SearchActionButton(
-                icon = actionIcon,
-                description = actionDescription,
-                onClick = onRead,
-                loading = opening,
-                tint = MiuixTheme.colorScheme.primary,
-            )
+            Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                IconButton(onClick = onRead, enabled = !opening, modifier = Modifier.size(36.dp),
+                    backgroundColor = Color.Black.copy(alpha = .42f)) {
+                    if (opening) CircularProgressIndicator(size = 18.dp)
+                    else Icon(actionIcon, actionDescription, Modifier.size(19.dp), tint = Color.White)
+                }
+            }
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().onSizeChanged { caption = it.height }
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(hit.title, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold,
+                    color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MiuixTheme.textStyles.footnote2, color = Color.White.copy(alpha = .86f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

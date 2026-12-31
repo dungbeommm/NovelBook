@@ -68,7 +68,7 @@ internal fun ReaderScaffold(
             dockSearch, miniContent, content)
         return
     }
-    val navigationItems = readerNavigationItems(ui.videoUnlocked)
+    val navigationItems = readerNavigationItems(ui.videoUnlocked, LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked))
     val wide = useReaderWideLayout()
     val surface = MiuixTheme.colorScheme.surface
     val pageSurface = if (wide) wallpaperSurfaceColor(surface) else surface
@@ -144,7 +144,7 @@ internal fun ReaderScaffold(
                                                     modifier = Modifier.weight(1f),
                                                     selected = !searchOpen && selectedPage == index,
                                                     icon = item.icon,
-                                                    label = item.label,
+                                                    label = item.label.replace(' ', '\u00A0'),
                                                     onClick = { onSelectPage(index) },
                                                 )
                                             }

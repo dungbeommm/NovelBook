@@ -21,7 +21,6 @@ import com.novel.book.app.model.FrameRateMode
 import com.novel.book.app.model.miuixMonetSeed
 import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
-import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiStyle
@@ -60,7 +59,6 @@ data class PersistedSettings(
     val backPreviewStyle: BackPreviewStyle = BackPreviewStyle.MIUIX,
     val miuixAppearance: MiuixAppearance = MiuixAppearance(),
     val keepScreenAwake: Boolean = false,
-    val playerLayoutStyle: PlayerLayoutStyle = PlayerLayoutStyle.FULL,
     val dynamicFlowColorMode: DynamicFlowColorMode = DynamicFlowColorMode.DARK,
     val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.BLURRED,
     val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
@@ -149,7 +147,6 @@ class SettingsStore(private val context: Context) {
         val keepScreenAwake = booleanPreferencesKey("keepScreenAwake")
         val autoOpenClipboardLink = booleanPreferencesKey("autoOpenClipboardLink")
         val videoUnlocked = booleanPreferencesKey("videoUnlocked")
-        val playerLayoutStyle = stringPreferencesKey("playerLayoutStyle")
         val dynamicFlowColorMode = stringPreferencesKey("dynamicFlowColorMode")
         val playerBackdropStyle = stringPreferencesKey("playerBackdropStyle")
         val playerSeekStyle = stringPreferencesKey("playerSeekStyle")
@@ -278,7 +275,6 @@ class SettingsStore(private val context: Context) {
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
             autoOpenClipboardLink = p[Keys.autoOpenClipboardLink] ?: false,
             videoUnlocked = p[Keys.videoUnlocked] ?: false,
-            playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
             dynamicFlowColorMode = DynamicFlowColorMode.fromId(p[Keys.dynamicFlowColorMode]),
             playerBackdropStyle = PlayerBackdropStyle.fromId(p[Keys.playerBackdropStyle]),
             playerSeekStyle = PlayerSeekStyle.fromId(p[Keys.playerSeekStyle]),
@@ -355,7 +351,6 @@ class SettingsStore(private val context: Context) {
             e[Keys.miuixAppearance] = s.miuixAppearance.toJson().toString()
             e[Keys.keepScreenAwake] = s.keepScreenAwake
             e[Keys.autoOpenClipboardLink] = s.autoOpenClipboardLink
-            e[Keys.playerLayoutStyle] = s.playerLayoutStyle.id
             e[Keys.dynamicFlowColorMode] = s.dynamicFlowColorMode.id
             e[Keys.playerBackdropStyle] = s.playerBackdropStyle.id
             e[Keys.playerSeekStyle] = s.playerSeekStyle.id

@@ -36,7 +36,6 @@ import com.novel.book.app.model.ExtensionStatusSummary
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
-import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReadingStatsSummary
 import com.novel.book.app.model.StorageStatsSummary
@@ -80,11 +79,6 @@ fun PlayerViewModel.setBackPreviewStyle(style: BackPreviewStyle) {
 
 fun PlayerViewModel.setKeepScreenAwake(enabled: Boolean) {
     updateUiState { it.copy(keepScreenAwake = enabled) }
-    persist()
-}
-
-fun PlayerViewModel.setPlayerLayoutStyle(style: PlayerLayoutStyle) {
-    updateUiState { it.copy(playerLayoutStyle = style) }
     persist()
 }
 
@@ -440,7 +434,6 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("uiStyle", st.uiStyle.id)
                 .put("taskbarStyle", st.taskbarStyle.id)
                 .put("amoledDark", st.amoledDark)
-                .put("playerLayoutStyle", st.playerLayoutStyle.id)
                 .put("playerSeekStyle", st.playerSeekStyle.id)
                 .put("playerBackdropStyle", st.playerBackdropStyle.id)
                 .put("dynamicFlowColorMode", st.dynamicFlowColorMode.id)
@@ -724,6 +717,10 @@ fun PlayerViewModel.refreshStatsAndStorage() {
         val webBytes = webCacheBytes +
             (ctx.filesDir.parentFile?.let { directorySizeBytes(File(it, "app_webview")) } ?: 0L)
         val dbBytes = directorySizeBytes(Config.dataDir)
+        // Device audio belongs to the user. Only private files participate in the app quota.
+        val musicBytes = directorySizeBytes(File(ctx.filesDir, "local_music_lyrics")) +
+            File(ctx.applicationInfo.dataDir, "shared_prefs/local_music_v1.xml").length() +
+            File(ctx.applicationInfo.dataDir, "shared_prefs/${MediaStats.MUSIC.file}.xml").length()
         val driveBytes = st.driveBackups.sumOf { it.sizeBytes.coerceAtLeast(0L) }
 
         updateUiState { cur ->
@@ -746,6 +743,7 @@ fun PlayerViewModel.refreshStatsAndStorage() {
                     voiceModelBytes = voiceBytes,
                     browserDataBytes = webBytes,
                     databaseBytes = dbBytes,
+                    localMusicBytes = musicBytes,
                     driveUsedBytes = driveBytes,
                     measuredAtMillis = System.currentTimeMillis(),
                 ),
@@ -786,7 +784,6 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             backPreviewStyle = BackPreviewStyle.MIUIX,
             miuixAppearance = MiuixAppearance(),
             keepScreenAwake = false,
-            playerLayoutStyle = PlayerLayoutStyle.FULL,
             playerSeekStyle = PlayerSeekStyle.LINEAR,
             playerBackdropStyle = PlayerBackdropStyle.BLURRED,
             dynamicFlowColorMode = DynamicFlowColorMode.DARK,

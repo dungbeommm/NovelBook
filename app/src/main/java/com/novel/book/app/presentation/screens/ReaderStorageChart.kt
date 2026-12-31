@@ -67,6 +67,7 @@ private val StorageBandColors = listOf(
     Color(0xFFC3326C),
     Color(0xFF128873),
     Color(0xFFD57412),
+    Color(0xFF4C82A2),
 )
 
 private const val MIN_VISIBLE_BAND_RATIO = 0.036f
@@ -305,7 +306,7 @@ internal fun ReaderStorageChart(
                             Text(if (measured) formatByteSize(entry.bytes) else "—", style = MiuixTheme.textStyles.body1)
                         }
                         Icon(
-                            if (managesModels) ReaderIcons.ChevronForward else ReaderIcons.Info,
+                            if (managesModels) ReaderIcons.ChevronForward else ReaderIcons.InfoFill,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = colors.onSurfaceVariantActions,

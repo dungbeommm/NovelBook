@@ -72,22 +72,6 @@ enum class CoverRadiusStyle(
     }
 }
 
-enum class PlayerLayoutStyle(
-    val id: String,
-    val label: String,
-    val description: String,
-) {
-    FULL("full", "Bìa lớn", "Ảnh bìa trung tâm lớn & các nút điều khiển nổi bật"),
-    KARAOKE("karaoke", "Karaoke", "Thu gọn bìa, mở rộng danh sách câu lời đọc trực tiếp"),
-    NIGHT("night", "Tối giản hiện đại", "Bìa trung tâm gọn hơn, giữ đầy đủ các nút điều khiển"),
-    ;
-
-    companion object {
-        fun fromId(raw: String?): PlayerLayoutStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: FULL
-    }
-}
-
 enum class PlayerSeekStyle(
     val id: String,
     val label: String,
@@ -186,12 +170,13 @@ data class StorageStatsSummary(
     val voiceModelBytes: Long = 0L,
     val browserDataBytes: Long = 0L,
     val databaseBytes: Long = 0L,
+    val localMusicBytes: Long = 0L,
     val driveUsedBytes: Long = 0L,
     val driveQuotaBytes: Long = 15L * 1024L * 1024L * 1024L,
     val measuredAtMillis: Long = 0L,
 ) {
     val totalLocalBytes: Long
-        get() = epubBytes + audioCacheBytes + coverCacheBytes + voiceModelBytes + browserDataBytes + databaseBytes
+        get() = epubBytes + audioCacheBytes + coverCacheBytes + voiceModelBytes + browserDataBytes + databaseBytes + localMusicBytes
 }
 
 @Immutable

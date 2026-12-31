@@ -57,9 +57,9 @@ android {
         applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 129
+        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 130
         versionName = otaGithubVersionCode != null ? "0.0-ota-github-${otaGithubVersionCode}" :
-            (otaTestVersionCode == null ? "0.4" : "0.0-ota-${otaTestVersionCode}")
+            (otaTestVersionCode == null ? "0.5" : "0.0-ota-${otaTestVersionCode}")
         resValue "bool", "debug_ota_enabled", "false"
         resValue "string", "update_build_revision",
             providers.environmentVariable("GITHUB_SHA").getOrElse("").take(12)
@@ -187,7 +187,11 @@ dependencies {
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0"
     implementation "org.jsoup:jsoup:1.23.1"
     implementation "io.github.dokar3:quickjs-kt:1.1.4"
+    implementation "sh.calvin.reorderable:reorderable:3.1.0"
+    implementation "io.github.kyant0:taglib:1.0.6"
+    implementation "org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1"
     def media3Version = "1.8.0"
+    implementation "androidx.media3:media3-session:$media3Version"
     implementation "androidx.media3:media3-exoplayer:$media3Version"
     implementation "androidx.media3:media3-exoplayer-hls:$media3Version"
     implementation "androidx.media3:media3-datasource-okhttp:$media3Version"

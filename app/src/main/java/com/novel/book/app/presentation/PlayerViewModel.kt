@@ -148,6 +148,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
     internal val miniSessions = MiniSessionStore(app, viewModelScope)
+    internal val dockLayout = DockLayout(app)
+    internal val music = LocalMusic(app, viewModelScope, miniSessions)
     private val store = SettingsStore(app)
     internal val listeningTime = ListeningTimeTracker(app)
     private val smartStore = SmartFeaturesStore(app)
@@ -259,7 +261,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var progressFloorFraction = 0f
     private var chapterSig = ""
     private var backendReady = false
-    private var sleepSeconds = 0
+    internal val countdown = SleepCountdown(viewModelScope)
+    private val sleepSeconds get() = countdown.remaining.value
     private var progressJob: Job? = null
     private var persistJob: Job? = null
     private var settingsPersistJob: Job? = null
@@ -350,7 +353,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         ReadingMediaBridge.register(mediaCommands)
         loadPersisted()
         bootstrapBackend()
-        startSleepTimer()
         startPositionTicker()
     }
 
@@ -363,6 +365,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(settingsLoaded = true) }
             return@launch
         }
+        music.inheritBackdrop(p.playerBackdropStyle)
         _ui.update {
             it.copy(
                 settingsLoaded = true,
@@ -398,7 +401,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 miuixAppearance = p.miuixAppearance,
                 keepScreenAwake = p.keepScreenAwake,
                 autoOpenClipboardLink = p.autoOpenClipboardLink,
-                playerLayoutStyle = p.playerLayoutStyle,
                 playerSeekStyle = p.playerSeekStyle,
                 playerBackdropStyle = p.playerBackdropStyle,
                 dynamicFlowColorMode = p.dynamicFlowColorMode,
@@ -546,11 +548,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { Store.migrateSchema() }
         val extRefresh = viewModelScope.async(Dispatchers.IO) { runCatching { TtsManager.refreshExtensionVoices() } }
         val androidRefresh = viewModelScope.async(Dispatchers.IO) { runCatching { TtsManager.refreshAndroidVoices(2_500L) } }
+        refreshCollections()
+        restoreLastSession()
+        _ui.update { it.copy(launchHistoryLoaded = true) }
         extRefresh.await()
         androidRefresh.await()
         loadVoices()
-        refreshCollections()
-        restoreLastSession()
     }
 
     private fun loadVoices() {
@@ -4052,7 +4055,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("uiStyle", s.uiStyle.id)
                 .put("taskbarStyle", s.taskbarStyle.id)
                 .put("amoledDark", s.amoledDark)
-                .put("playerLayoutStyle", s.playerLayoutStyle.id)
                 .put("playerSeekStyle", s.playerSeekStyle.id)
                 .put("playerBackdropStyle", s.playerBackdropStyle.id)
                 .put("dynamicFlowColorMode", s.dynamicFlowColorMode.id)
@@ -4088,7 +4090,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     uiStyle = if (set != null && set.has("uiStyle")) UiStyle.fromId(set.optString("uiStyle")) else cur.uiStyle,
                     taskbarStyle = if (set != null && set.has("taskbarStyle")) TaskbarStyle.fromId(set.optString("taskbarStyle")) else cur.taskbarStyle,
                     amoledDark = set?.optBoolean("amoledDark", cur.amoledDark) ?: cur.amoledDark,
-                    playerLayoutStyle = if (set != null && set.has("playerLayoutStyle")) PlayerLayoutStyle.fromId(set.optString("playerLayoutStyle")) else cur.playerLayoutStyle,
                     playerSeekStyle = if (set != null && set.has("playerSeekStyle")) PlayerSeekStyle.fromId(set.optString("playerSeekStyle")) else cur.playerSeekStyle,
                     playerBackdropStyle = set?.optString("playerBackdropStyle", cur.playerBackdropStyle.id)
                         ?.let { PlayerBackdropStyle.fromId(it) } ?: cur.playerBackdropStyle,
@@ -4117,14 +4118,27 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun toggleAutoNext() { _ui.update { it.copy(autoNextChapter = !it.autoNextChapter) }; persist() }
-    fun setSleepTimer(minutes: Int?) {
+    fun setSleepTimer(minutes: Int?) = setSleepSeconds((minutes ?: 0) * 60)
+
+    fun setSleepSeconds(seconds: Int) {
+        val minutes = ((seconds + 59) / 60).takeIf { it > 0 }
         stopAfterSentence = false; stopAfterChapter = false
         _ui.update { it.copy(sleepTimer = minutes, sleepMode = if (minutes == null) SleepMode.OFF else SleepMode.MINUTES) }
-        sleepSeconds = (minutes ?: 0) * 60
         if (pcmActive) pcmEngine.setVolume(s.playerVolume)
+        countdown.set(seconds) { left ->
+            if (left in 1..30 && pcmActive) pcmEngine.setVolume(s.playerVolume * left / 30f)
+            if (left == 0) {
+                pause()
+                if (pcmActive) pcmEngine.setVolume(s.playerVolume)
+                _ui.update { it.copy(sleepTimer = null, sleepMode = SleepMode.OFF) }
+            } else if (s.sleepTimer != (left + 59) / 60) {
+                _ui.update { it.copy(sleepTimer = (left + 59) / 60) }
+            }
+        }
     }
     fun setSmartSleep(mode:SleepMode) {
-        sleepSeconds=0;stopAfterSentence=mode==SleepMode.END_SENTENCE;stopAfterChapter=mode==SleepMode.END_CHAPTER
+        countdown.cancel()
+        stopAfterSentence=mode==SleepMode.END_SENTENCE;stopAfterChapter=mode==SleepMode.END_CHAPTER
         stopAfterSentenceAt=if(stopAfterSentence)s.activeSentenceIndex else -1
         if(pcmActive)pcmEngine.setVolume(s.playerVolume)
         _ui.update{it.copy(sleepTimer=null,sleepMode=mode)}
@@ -5334,19 +5348,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun playChapterUrl(chapterUrl: String, baseStory: Story) =
         loadChapter(chapterUrl, autoPlay = !baseStory.isComic && !baseStory.readText, baseStory = baseStory, resumeSentence = 0, chapterNumberHint = 1)
 
-    // ---------- sleep ----------
-    private fun startSleepTimer() = viewModelScope.launch {
-        while (true) {
-            delay(1000)
-            if (sleepSeconds > 0) {
-                sleepSeconds--
-                if (sleepSeconds in 1..30 && pcmActive) pcmEngine.setVolume(s.playerVolume * sleepSeconds / 30f)
-                if (sleepSeconds <= 0) { pause();if(pcmActive)pcmEngine.setVolume(s.playerVolume);_ui.update { it.copy(sleepTimer=null,sleepMode=SleepMode.OFF) } }
-                else _ui.update { it.copy(sleepTimer = ceil(sleepSeconds / 60.0).toInt()) }
-            }
-        }
-    }
-
     // ---------- paste ----------
     fun setAutoOpenClipboardLink(enabled: Boolean) {
         _ui.update { it.copy(autoOpenClipboardLink = enabled) }
@@ -5585,6 +5586,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        music.release()
         voicePreviewPlayer?.runCatching { release() }
         voicePreviewPlayer = null
         ReadingMediaBridge.unregister(mediaCommands)

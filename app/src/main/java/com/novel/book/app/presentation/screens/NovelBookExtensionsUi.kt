@@ -265,7 +265,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(
-                    ReaderIcons.ThirdPartyAppsData,
+                    ReaderIcons.StoreFill,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(32.dp),
@@ -827,7 +827,7 @@ internal fun NovelBookCatalogPage(
                                     )
                                 } else {
                                     Icon(
-                                        ReaderIcons.ThirdPartyAppsData,
+                                        ReaderIcons.StoreFill,
                                         contentDescription = null,
                                         tint = cs.onSurfaceVariantSummary,
                                         modifier = Modifier.size(32.dp),
@@ -1212,7 +1212,7 @@ private fun NovelBookInstalledExtensionCard(
                         if (isBusy) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(ReaderIcons.Update, null, modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.UpdateFill, null, modifier = Modifier.size(16.dp))
                         }
                         Spacer(Modifier.width(5.dp))
                         Text("Cập nhật v${repoUpdateItem.version}", maxLines = 1)
@@ -1704,7 +1704,7 @@ private fun NovelBookRepoCatalogItemRow(
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(
-                            if (needsUpdate) ReaderIcons.Update else ReaderIcons.Download,
+                            if (needsUpdate) ReaderIcons.UpdateFill else ReaderIcons.Download,
                             null,
                             modifier = Modifier.size(15.dp),
                         )
@@ -1795,7 +1795,7 @@ private fun ExtensionIconBox(
             )
         } else {
             Icon(
-                ReaderIcons.ThirdPartyAppsData,
+                ReaderIcons.StoreFill,
                 contentDescription = null,
                 tint = cs.onSurfaceVariantSummary,
                 modifier = Modifier.size(24.dp),

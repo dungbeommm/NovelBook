@@ -64,7 +64,7 @@ private val landscapeShortcuts = listOf(
     GlassNavigationItem(ReaderIcons.Recent, "Nghe gần đây", "Nghe gần đây"),
 )
 
-private fun glassNavigationItems(videoUnlocked: Boolean) = readerNavigationItems(videoUnlocked).map { (_, item) ->
+private fun glassNavigationItems(videoUnlocked: Boolean, tabs: List<Tab> = readerTabs(videoUnlocked)) = readerNavigationItems(videoUnlocked, tabs).map { (_, item) ->
     GlassNavigationItem(icon = item.icon, label = item.label, contentDescription = item.label)
 }
 private val searchNavigationItem = GlassNavigationItem(ReaderIcons.Search, "Tìm kiếm", "Tìm kiếm")
@@ -89,7 +89,8 @@ internal fun GlassReaderScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    val navItems = remember(ui.videoUnlocked) { glassNavigationItems(ui.videoUnlocked) }
+    val tabs = LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked)
+    val navItems = remember(tabs) { glassNavigationItems(ui.videoUnlocked, tabs) }
     val railItems = remember(navItems, dockSearch.visible, dockSearch.open, dockSearch.description) {
         if (dockSearch.visible) navItems + GlassNavigationItem(
             if (dockSearch.open) ReaderIcons.Back else ReaderIcons.Search,
@@ -254,7 +255,8 @@ internal fun ReaderGlassBottomNavigation(
     searchDescription: String = if (searchActionOpen) "Thoát tìm kiếm" else "Tìm kiếm",
     searchActionEnabled: Boolean = true,
 ) {
-    val navItems = remember(videoUnlocked) { glassNavigationItems(videoUnlocked) }
+    val tabs = LocalReaderTabs.current ?: readerTabs(videoUnlocked)
+    val navItems = remember(tabs) { glassNavigationItems(videoUnlocked, tabs) }
     val colors = MiuixTheme.colorScheme
     val defaults = GlassNavigationBarDefaults
     val renderer = LocalGlassRenderer.current

@@ -551,9 +551,9 @@ private fun QuickStartStepContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val icon = when (step) {
-                    QuickStartStep.RESTORE -> ReaderIcons.Backup
+                    QuickStartStep.RESTORE -> ReaderIcons.BackupFill
                     QuickStartStep.SOURCES -> ReaderIcons.Download
-                    QuickStartStep.READING -> if (goal == QuickStartGoal.COMIC) ReaderIcons.Book else ReaderIcons.Earphones
+                    QuickStartStep.READING -> if (goal == QuickStartGoal.COMIC) ReaderIcons.Book else ReaderIcons.MicFill
                     QuickStartStep.THEME -> ReaderIcons.Tune
                     QuickStartStep.PRACTICE -> ReaderIcons.Search
                     else -> ReaderIcons.Book

@@ -18,14 +18,20 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.IntSize
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -58,15 +64,20 @@ private const val BLURRED_SIZE = 128
 
 @Composable
 internal fun rememberPlayerBackdropArtwork(story: Story?, playerOpen: Boolean): Bitmap? {
-    val context = LocalContext.current
     val coverUrl = story?.coverUrl
     val bookUrl = story?.storyUrl ?: story?.chapterUrl
     val referer = remember(coverUrl, bookUrl) {
         coverUrl?.let { Covers.coverReferer(it, bookUrl) }
     }
-    val request = remember(context, story?.id, coverUrl, referer) {
+    return rememberPlayerBackdropArtwork(story?.id, coverUrl, referer, playerOpen)
+}
+
+@Composable
+internal fun rememberPlayerBackdropArtwork(id: String?, coverUrl: String?, referer: String?, playerOpen: Boolean): Bitmap? {
+    val context = LocalContext.current
+    val request = remember(context, id, coverUrl, referer) {
         coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
-            val key = fastCoverCacheKey("${story?.id}|$url|${referer.orEmpty()}|player-backdrop-source-256")
+            val key = fastCoverCacheKey("$id|$url|${referer.orEmpty()}|player-backdrop-source-256")
             ImageRequest.Builder(context)
                 .data(url)
                 .coverHeaders(url, referer)
@@ -119,8 +130,8 @@ internal fun PlayerBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val dark = LocalUiStyleConfig.current.isDark
+    val state = rememberDynamicFlowBackgroundState()
     if (style == PlayerBackdropStyle.DYNAMIC_FLOW) {
-        val state = rememberDynamicFlowBackgroundState()
         val flowArtwork = remember(artwork) { artwork?.let(::DynamicFlowArtwork) }
         val backgroundColor = remember(artwork, dark) { dynamicFlowBackgroundColor(artwork, dark) }
         DynamicFlowBackground(
@@ -135,6 +146,12 @@ internal fun PlayerBackdrop(
         val blurred = produceState<Bitmap?>(null, artwork) {
             value = withContext(Dispatchers.Default) { artwork?.let(::createPlayerBlurredArtwork) }
         }.value
+        // Retain one frame across style changes, without keeping both renderers active.
+        val outgoing = remember(state, artwork) { state.displayedFrame?.takeIf { artwork != null } }
+        val latest by rememberUpdatedState(blurred)
+        DisposableEffect(state) {
+            onDispose { latest?.let { state.publishFrame(it) } }
+        }
         Box(modifier.background(Color(0xFF242424)).clipToBounds()) {
             Crossfade(
                 targetState = blurred,
@@ -143,6 +160,89 @@ internal fun PlayerBackdrop(
                 label = "blurredArtwork",
             ) { frame ->
                 if (frame != null) MovingBlurredPlayerArtwork(frame, animate && flowPlaying)
+                else if (outgoing != null) Image(outgoing.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
+    }
+}
+
+internal data class BannerArtwork(val bitmap: Bitmap?)
+
+private data class BannerKey(
+    val id: String, val cover: String?, val dark: Boolean,
+    val size: IntSize, val dpi: Int,
+)
+
+internal data class BannerFrame(val bitmap: Bitmap, val shade: Float)
+
+// The player downsamples by 16–20x. Keep enough samples for the mesh and blur on a short card.
+internal fun renderBannerFrame(source: Bitmap, size: IntSize, dpi: Int, dark: Boolean): BannerFrame {
+    val scale = dynamicFlowDownsampleFactor(dpi)
+    val width = (size.width / scale).coerceIn(144f, 256f)
+    val height = (width * size.height / size.width).coerceIn(48f, 256f)
+    val viewport = IntSize((width * scale).roundToInt(), (height * scale).roundToInt())
+    val image = DynamicFlowSource(DynamicFlowArtwork(source), dynamicFlowBackgroundColor(source, dark),
+        dark, DynamicFlowFrameBufferPool()).render(viewport, dpi, 0L, null, resetHistory = true)
+    return BannerFrame(image, if (image.isDarkFlowArtwork() == true) .24f else .49f)
+}
+
+// Only completed, downsampled frames survive LazyColumn and pager disposal.
+private val bannerFrames = android.util.LruCache<BannerKey, BannerFrame>(8)
+
+@Composable
+internal fun PlayerBackdrop(
+    id: String, cover: String?, artwork: BannerArtwork?,
+    visible: Boolean, smooth: Boolean, modifier: Modifier,
+    launchKey: Any, onReady: (Boolean) -> Unit,
+) {
+    val dark = LocalUiStyleConfig.current.isDark
+    val dpi = LocalContext.current.resources.displayMetrics.densityDpi
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val size = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val cacheKey = remember(id, cover, dark, size, dpi) { BannerKey(id, cover, dark, size, dpi) }
+        // Retain the last frame while a replacement is loading, but never count it
+        // toward readiness for a different card, size, theme or pending cover.
+        var frame by remember { mutableStateOf(bannerFrames.get(cacheKey)) }
+        val report by rememberUpdatedState(onReady)
+        LaunchedEffect(cacheKey, artwork, visible, launchKey) {
+            if (artwork == null || size.width <= 0 || size.height <= 0) {
+                report(false)
+                return@LaunchedEffect
+            }
+            val source = artwork.bitmap
+            if (source == null) {
+                frame = null
+                report(true)
+                return@LaunchedEffect
+            }
+            val cached = bannerFrames.get(cacheKey)
+            if (cached != null) {
+                frame = cached
+                report(true)
+                return@LaunchedEffect
+            }
+            if (!visible) return@LaunchedEffect
+            report(false)
+            val next = withContext(Dispatchers.Default) {
+                try {
+                    renderBannerFrame(source, size, dpi, dark)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null // Stable theme surface when the image cannot be sampled.
+                }
+            }
+            if (next != null) bannerFrames.put(cacheKey, next)
+            frame = next
+            report(true)
+        }
+        Crossfade(frame, Modifier.fillMaxSize(), animationSpec = if (smooth && visible) tween(220) else snap(),
+            label = "bannerBackdrop") { ready ->
+            Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surfaceContainer)) {
+                if (ready != null) {
+                    Image(ready.bitmap.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                }
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = ready?.shade ?: if (dark) .25f else .62f)))
             }
         }
     }

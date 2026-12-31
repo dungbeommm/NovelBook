@@ -1,5 +1,9 @@
 package com.novel.book.app.video
 
+import com.novel.book.app.presentation.MediaStats
+import com.novel.book.app.presentation.MediaUsageTracker
+import com.novel.book.app.presentation.PlayedItem
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -488,6 +492,8 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var usage: MediaUsageTracker? = null
+
     private fun prepare() {
         val selected = media ?: return
         val film = ui.film ?: return
@@ -505,7 +511,10 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             val client = selected.policy.client(selected.streams[ui.stream])
             transport = client
             firstFrameStartedAt = SystemClock.elapsedRealtime()
+            usage?.close()
             VideoPlayback.prepare(engine, selected, ui.stream, key, progress.value.position, client)
+            usage = MediaUsageTracker(getApplication<Application>(), MediaStats.FILM, engine,
+                PlayedItem(key, key.substringBeforeLast('/'), film.title.name, film.title.author))
             if (playWanted && allowed) startPlayback(engine)
             ticker?.cancel()
             ticker = viewModelScope.launch {
@@ -772,6 +781,8 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun release() {
+        usage?.close()
+        usage = null
         ticker?.cancel()
         transport?.dispatcher?.cancelAll()
         transport = null

@@ -5,11 +5,12 @@ import com.novel.book.app.video.VideoShelf
 
 /** Search is contextual to the selected root; the global story search is
  * still a route, while Film uses its original in-page search header. */
-internal enum class ReaderDockSearchTarget { NONE, STORY, FILM }
+internal enum class ReaderDockSearchTarget { NONE, STORY, FILM, MUSIC }
 
 internal fun readerDockSearchTarget(tab: Tab, filmSearchAvailable: Boolean): ReaderDockSearchTarget = when (tab) {
     Tab.HOME, Tab.LIBRARY, Tab.SEARCH -> ReaderDockSearchTarget.STORY
     Tab.VIDEO -> if (filmSearchAvailable) ReaderDockSearchTarget.FILM else ReaderDockSearchTarget.NONE
+    Tab.MUSIC -> ReaderDockSearchTarget.MUSIC
     Tab.SETTINGS -> ReaderDockSearchTarget.NONE
 }
 
@@ -46,6 +47,7 @@ internal data class ReaderDockSearchAction(
 ) {
     val visible: Boolean get() = target != ReaderDockSearchTarget.NONE
     val description: String get() = when {
+        target == ReaderDockSearchTarget.MUSIC -> if (open) "Thoát tìm nhạc" else "Tìm nhạc"
         target == ReaderDockSearchTarget.FILM && open -> "Thoát tìm kiếm phim"
         target == ReaderDockSearchTarget.FILM -> "Tìm kiếm phim"
         open -> "Thoát tìm kiếm"

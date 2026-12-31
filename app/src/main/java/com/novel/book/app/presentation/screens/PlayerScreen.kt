@@ -102,7 +102,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.R
-import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.Story
@@ -111,6 +110,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.SleepTimerAction
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
@@ -173,7 +173,7 @@ internal fun PlayerScreen(
     actionBarBackdrop: Backdrop?,
 ) {
     val story = ui.activeStory ?: return
-    val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
+    val lyrics = ui.isKaraoke
     val wide = useReaderWideLayout()
     LaunchedEffect(lyrics, ui.isPlayerOpen, ui.sheet, ui.standaloneSettingsRoute) {
         if (!lyrics || !ui.isPlayerOpen || ui.sheet != null || ui.standaloneSettingsRoute != null) {
@@ -183,7 +183,7 @@ internal fun PlayerScreen(
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .pullDownPlayer(vm, ui.isPlayerOpen && ui.sheet == null)
+            .pullDownPlayer(ui.isPlayerOpen && ui.sheet == null) { vm.closePlayer() }
             .statusBarsPadding().displayCutoutPadding().navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -288,7 +288,8 @@ private fun PlayerPlaybackStatus(ui: UiState) {
 }
 
 @Composable
-private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modifier {
+internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Modifier {
+    val close by rememberUpdatedState(onClose)
     val reveal = LocalPlayerReveal.current
     val threshold = with(LocalDensity.current) { 42.dp.toPx() }
     val flickDistance = with(LocalDensity.current) { 12.dp.toPx() }
@@ -311,7 +312,7 @@ private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modi
     }
 
     fun finish(velocity: Float) {
-        if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) vm.closePlayer()
+        if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) close()
         if (reveal?.draggingClosed == true && reveal.dragging) {
             reveal.releaseVelocityPx = velocity
             reveal.released = true
@@ -320,7 +321,7 @@ private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modi
         distance = 0f
     }
 
-    val scrollConnection = remember(vm, reveal, enabled, threshold, flickDistance, flickSpeed) {
+    val scrollConnection = remember(reveal, enabled, threshold, flickDistance, flickSpeed) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
                 if (enabled && source == NestedScrollSource.UserInput && distance > 0f) {
@@ -443,13 +444,12 @@ private fun PlayerModeContent(
             )
         } else {
             val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
-            val compact = ui.playerLayoutStyle == PlayerLayoutStyle.NIGHT
             BoxWithConstraints(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val artWidth = minOf(
-                    maxWidth * if (compact) 0.72f else 0.92f,
+                    maxWidth * 0.92f,
                     maxHeight * if (vinyl) 1f else 0.74f,
                     if (vinyl) 390.dp else 320.dp,
                 )
@@ -545,7 +545,8 @@ private fun ImmersivePlayerControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerLoopButton(ui.loop, vm::toggleLoop)
-        PlayerAction(ReaderIcons.TimeLapse, "Hẹn giờ tắt", active = sleepActive) { vm.openSheet("sleep") }
+        SleepTimerAction(vm.countdown, if (sleepActive) MiuixTheme.colorScheme.primary
+            else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f)) { vm.openSheet("sleep") }
         PlayerAction(ReaderIcons.Audio, "Âm thanh", active = abs(ui.speed - 1f) > 0.02f) {
             vm.openSheet("speed")
         }
@@ -894,7 +895,7 @@ private fun PlayerProgressSection(vm: PlayerViewModel, ui: UiState) {
 
 /** Thumb-free progress track inspired by the fullscreen player in Melox. */
 @Composable
-private fun HyperProgressBar(
+internal fun HyperProgressBar(
     progress: Float,
     enabled: Boolean,
     seeking: Boolean,
