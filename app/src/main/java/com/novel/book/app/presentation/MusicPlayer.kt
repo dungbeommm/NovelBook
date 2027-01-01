@@ -144,10 +144,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
     val portrait = layout == PlayerLayout.PORTRAIT
     var slot by remember(layout) { mutableStateOf<Rect?>(null) }
     var thumbnail by remember(layout) { mutableStateOf<Rect?>(null) }
-    var labels by remember(layout) { mutableStateOf<Rect?>(null) }
     val morph = panel.morphing && host != null
-    val showCover = morph && reveal.dockCover != null
-    val showLabels = morph && reveal.dockLabels != null
     val lyricProgress = { if (portrait) (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f) else 0f }
     val forcedDark = dark.takeUnless { look.immersive == com.novel.book.app.model.DynamicFlowColorMode.ADAPTIVE }
     val backdrops = rememberImmersiveArtworkBackdrops(dark, forcedDark, look.immersiveRectangular)
@@ -168,22 +165,33 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
             fittedArtworkRect(square, image.width, image.height) else square
     }
     val useImmersive = immersive && image != null && host != null && cover != null
+    val lyricTarget = portrait && pager.currentPage == 1 && thumbnail != null
+    val showCover = morph && reveal.dockCover != null && cover != null && (!useImmersive || lyricTarget)
+    var immersiveThumbnail: Rect? = null
+    val background = Modifier.fillMaxSize().graphicsLayer {
+        alpha = if (panel.frame == null) 1f else playerSheetBackgroundAlpha(panel.progress())
+    }
     if (!useImmersive) {
         PlayerBackdrop(artwork, music.musicBackdropStyle, ui.smoothAnimations, music.playing,
-            modifier = Modifier.fillMaxSize())
+            modifier = background)
     } else {
         val bounds = slot?.translate(-host.topLeft) ?: Rect.Zero
         val viewport = Rect(androidx.compose.ui.geometry.Offset.Zero, host.size)
         // Wide mode keeps NovelBook's header above the artwork. Constrain the Melox
         // mask to its measured slot so the sharp image never covers text or controls.
         val frame = immersiveArtworkFrame(if (portrait) viewport else bounds, bounds, layout)
+        if (lyricTarget) {
+            val actual = immersiveCoverBounds(frame, image.width, image.height, look.immersiveRectangular)
+            immersiveThumbnail = immersiveLyricsArtworkFrame(actual, thumbnail!!.translate(-host.topLeft),
+                1f, look.immersiveRectangular).translate(host.topLeft)
+        }
         val placement = rememberUpdatedState(ImmersiveCoverLayout(
             IntSize(host.width.roundToInt(), host.height.roundToInt()), frame, frame,
             immersiveRasterGeometry(host.size, frame, with(density) { 44.dp.toPx() }),
             if (portrait) thumbnail?.translate(-host.topLeft) ?: Rect.Zero else Rect.Zero,
         ))
         ImmersivePlayerArtwork(placement, blend, backdrops, lyricsVisibility = lyricProgress,
-            showBackdrop = true, showArtwork = { !showCover }, modifier = Modifier.fillMaxSize())
+            showBackdrop = true, showArtwork = { !showCover }, modifier = background)
     }
     fun page(index: Int) {
         if (!portrait) pager.requestScrollToPage(index)
@@ -205,8 +213,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                 val inset = (coverInset * lyricProgress()).roundToInt().coerceAtMost(bounds.maxWidth)
                 val content = child.measure(bounds.offset(horizontal = -inset))
                 layout(content.width + inset, content.height) { content.placeRelative(inset, 0) }
-            }.onGloballyPositioned { labels = it.readerBounds() }
-                .graphicsLayer { alpha = if (showLabels) 0f else 1f }
+            }
                 .pointerInput(music) {
                     detectTapGestures(onTap = { music.expanded = false }, onDoubleTap = { music.toggle() },
                         onLongPress = { music.pane = LYRICS_SETTINGS })
@@ -252,8 +259,9 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
         MusicSeek(music, song, ui.smoothAnimations)
         MusicControls(music, ui, compact)
     }
+    Spacer(Modifier.fillMaxSize().sheetHandoff(reveal, panel, host, showCover))
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
-        alpha = if (panel.frame == null) 1f else ((panel.progress() - .18f) / .64f).coerceIn(0f, 1f)
+        alpha = if (panel.frame == null) 1f else playerSheetContentAlpha(panel.progress())
     }.then(spectrumModifier(SpectrumStyle.entries[music.option("spectrum").coerceIn(0, 2)],
         foreground && !com.novel.book.app.engine.RenderRecovery.restricted, music.playing, music.discontinuity,
         colors.onSurface, start, end, top + bottom, immersive)).pullDownPlayer(music.expanded && music.pane.isEmpty()) { music.expanded = false }
@@ -330,17 +338,18 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
             }
         }
     }
-    if (host != null && !showCover && !useImmersive && cover != null) {
-        PlayerMorphOverlay(song = song, chapterTitle = song.artist, host = host, musicArt = art,
-            dockCover = if (portrait && thumbnail != null) portraitLyricsArtworkFrame(cover, thumbnail!!, 1f) else cover, fullCover = cover, dockLabels = null, fullLabels = null,
-            lyrics = true, vinyl = false, readProgress = { 1f - lyricProgress() })
-    }
-    if (host != null && (showCover || showLabels)) {
-        PlayerMorphOverlay(song = song, chapterTitle = song.artist, host = host, musicArt = art,
-            dockCover = if (showCover) reveal.dockCover else null,
-            fullCover = if (portrait && pager.currentPage == 1) thumbnail else cover,
-            dockLabels = if (showLabels) reveal.dockLabels else null, fullLabels = labels,
-            lyrics = false, vinyl = false, roundDock = reveal.roundDock, readProgress = panel.progress)
+    if (host != null && cover != null && (!useImmersive || showCover)) {
+        val small = if (portrait && thumbnail != null) {
+            immersiveThumbnail ?: portraitLyricsArtworkFrame(cover, thumbnail!!, 1f)
+        } else cover
+        val from = reveal.dockCover?.takeIf { showCover }
+        val to = if (from == null) cover else sharedContainerRect(cover, small, lyricProgress())
+        PlayerMorphOverlay(song, host, art, from ?: small, to,
+            linear = from == null || lyricTarget, landscape = !portrait,
+            roundDock = from != null && reveal.roundDock,
+            endCorner = if (from != null && lyricTarget) 8f else 12f,
+            startCorner = if (from == null || ui.taskbarStyle == com.novel.book.app.model.TaskbarStyle.PILL_CD) 8f else 6f,
+            readProgress = if (from != null) panel.progress else ({ 1f - lyricProgress() }))
     }
 }
 

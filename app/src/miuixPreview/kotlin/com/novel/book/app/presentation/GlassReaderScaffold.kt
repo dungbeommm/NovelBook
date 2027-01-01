@@ -201,6 +201,7 @@ internal fun GlassReaderScaffold(
         }
         if (showRail) {
             GlassNavigationRail(
+                modifier = Modifier.navigationMotion(rail = true),
                 items = railItems,
                 secondaryItems = landscapeShortcuts,
                 selectedIndex = if (searchOpen && dockSearch.visible) navItems.size else selectedPage,

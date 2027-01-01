@@ -83,7 +83,7 @@ internal fun ReaderScaffold(
     val displayedSearch = if (dockSearch.visible) dockSearch else retainedSearch
     Row(Modifier.fillMaxSize()) {
         if (wide && navigationVisible) {
-            NavigationRail(expanded = windowWidth >= 1200.dp, color = pageSurface) {
+            NavigationRail(modifier = Modifier.navigationMotion(rail = true), expanded = windowWidth >= 1200.dp, color = pageSurface) {
                 navigationItems.forEachIndexed { index, (_, item) ->
                     NavigationRailItem(
                         selected = !searchOpen && selectedPage == index,

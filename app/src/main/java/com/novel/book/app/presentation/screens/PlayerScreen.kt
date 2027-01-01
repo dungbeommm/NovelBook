@@ -64,6 +64,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
+import com.novel.book.app.presentation.playerSheetContentAlpha
+import com.novel.book.app.presentation.playerSheetDragTarget
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -169,7 +171,7 @@ internal fun PlayerScreen(
     actionBarBackdrop: Backdrop?,
     dockProgress: () -> Float = { 1f },
 ) {
-    val chrome = Modifier.graphicsLayer { alpha = ((dockProgress() - .18f) / .64f).coerceIn(0f, 1f) }
+    val chrome = Modifier.graphicsLayer { alpha = playerSheetContentAlpha(dockProgress()) }
     val story = ui.activeStory ?: return
     val lyrics = ui.isKaraoke
     val pager = rememberPagerState(initialPage = if (lyrics) 1 else 0) { 2 }
@@ -220,7 +222,7 @@ internal fun PlayerScreen(
                 Column(Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.width(contentWidth).zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
-                        PlayerTitle(vm, ui, story, Modifier.weight(1f), dockLabels, dockProgress, 0) { 0f }
+                        PlayerTitle(vm, ui, story, Modifier.weight(1f), dockLabels, 0) { 0f }
                         Row(chrome) {
                             PlayerVoiceButton(vm)
                             PlayerLyricsToggle(vm, toggle)
@@ -250,7 +252,7 @@ internal fun PlayerScreen(
                             val x = (inset * progress()).roundToInt().coerceIn(0, constraints.maxWidth)
                             val placeable = child.measure(constraints.offset(horizontal = -x))
                             layout(placeable.width + x, placeable.height) { placeable.placeRelative(x, 0) }
-                        }, dockLabels, dockProgress, inset, progress)
+                        }, dockLabels, inset, progress)
                         if (!wide) HorizontalPager(state = pager,
                             modifier = Modifier.fillMaxSize().padding(top = header).then(chrome)) { page ->
                             if (page == 1) Box(Modifier.fillMaxSize().padding(horizontal = side)) { lines() }
@@ -275,9 +277,7 @@ internal fun PlayerScreen(
 internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Modifier {
     val close by rememberUpdatedState(onClose)
     val reveal = LocalPlayerReveal.current
-    val threshold = with(LocalDensity.current) { 42.dp.toPx() }
-    val flickDistance = with(LocalDensity.current) { 12.dp.toPx() }
-    val flickSpeed = with(LocalDensity.current) { 600.dp.toPx() }
+    val density = LocalDensity.current.density
     var distance by remember { mutableFloatStateOf(0f) }
 
     fun move(delta: Float): Float {
@@ -285,6 +285,7 @@ internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Mod
         distance = (previous + delta).coerceAtLeast(0f)
         if (distance > 0f && reveal != null) {
             reveal.fromDock = reveal.dockBounds != null
+            if (!reveal.dragging) reveal.motion.start = reveal.motion.progress()
             reveal.draggingClosed = true
             reveal.dragDistance = distance
             reveal.released = false
@@ -296,7 +297,8 @@ internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Mod
     }
 
     fun finish(velocity: Float) {
-        if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) close()
+        if (reveal?.dragging == true && !playerSheetDragTarget(velocity, reveal.motion.progress(),
+                reveal.motion.travel, true, density, reveal.motion.start)) close()
         if (reveal?.draggingClosed == true && reveal.dragging) {
             reveal.releaseVelocityPx = velocity
             reveal.released = true
@@ -305,7 +307,7 @@ internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Mod
         distance = 0f
     }
 
-    val scrollConnection = remember(reveal, enabled, threshold, flickDistance, flickSpeed) {
+    val scrollConnection = remember(reveal, enabled, density) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
                 if (enabled && source == NestedScrollSource.UserInput && distance > 0f) {
@@ -362,7 +364,8 @@ private fun AudioArtwork(
                 dockPlatter, dockProgress, placement.readerPressClick { click() })
         } else {
             CoverArt(story, modifier = placement.then(dockArtwork)
-                .readerPressClick { click() }, corner = 0.dp, sizeHintPx = 640)
+                .readerPressClick { click() }, corner = 0.dp, sizeHintPx = 640,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit)
         }
     }
 }
@@ -370,11 +373,11 @@ private fun AudioArtwork(
 @Composable
 private fun PlayerTitle(
     vm: PlayerViewModel, ui: UiState, story: Story, modifier: Modifier,
-    dockLabels: Modifier, dockProgress: () -> Float, inset: Int, progress: () -> Float,
+    dockLabels: Modifier, inset: Int, progress: () -> Float,
 ) {
     @Composable
     fun label() = Modifier.fillMaxWidth().playerHeaderMarquee(ui.smoothAnimations) { width, text ->
-        playerLyricsHeaderTextOffset(width, text, inset, progress(), dockProgress())
+        playerLyricsHeaderTextOffset(width, text, inset, progress(), 1f)
     }
     Box(modifier.readerPressClick { vm.openStoryDetail(story) }, contentAlignment = Alignment.Center) {
         Column(dockLabels, verticalArrangement = Arrangement.spacedBy(3.dp)) {

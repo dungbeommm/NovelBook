@@ -271,7 +271,7 @@ internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: B
             reveal.roundDock = false
             reveal.dockCover = it.readerBounds()
             if (compact) reveal.dockLabels = null
-        }, corner) },
+        }, if (music.appearance.cover == MusicCover.CIRCLE) size / 2 else corner) },
         mainAction = { size ->
             ReaderPlayPauseButton(music.playing, false, ui.smoothAnimations, 44.dp, size,
                 MiuixTheme.colorScheme.onSurface, interactive, music::toggle)

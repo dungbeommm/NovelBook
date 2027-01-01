@@ -2,6 +2,7 @@ package com.novel.book.app.presentation
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import com.novel.book.app.presentation.melox.sharedContainerRect
 import com.novel.book.app.presentation.melox.playerLayout
 import com.novel.book.app.presentation.melox.PlayerLayout
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,8 +46,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -94,8 +93,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -116,7 +113,6 @@ import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.screens.AppUpdateState
 import com.novel.book.app.presentation.screens.LocalAppUpdateState
 import com.novel.book.app.presentation.screens.SettingsUpdateNotice
-import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteLinkDialog
@@ -140,7 +136,6 @@ import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
-import com.novel.book.app.presentation.screens.VinylPlatter
 import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.PlayerFlowTheme
@@ -232,6 +227,7 @@ internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
 internal val LocalPlayerReveal = staticCompositionLocalOf<PlayerRevealState?> { null }
 
 internal class PlayerRevealState {
+    val motion = DockMotion()
     var roundDock by mutableStateOf(false)
     var dockBounds by mutableStateOf<Rect?>(null)
     var dockCover by mutableStateOf<Rect?>(null)
@@ -875,6 +871,7 @@ private fun ReaderNavigationContent(
     CompositionLocalProvider(
         LocalReaderBlurEnabled provides (ui.appBlur > 0 && !com.novel.book.app.engine.RenderRecovery.restricted),
         LocalPlayerReveal provides reveal,
+        LocalMusicReveal provides vm.music.reveal,
         LocalVideoReveal provides videoReveal,
     ) {
         ProvideReaderWallpaper(
@@ -1467,10 +1464,6 @@ internal fun interpolateBounds(from: Rect, to: Rect, fraction: Float): Rect = Re
     from.bottom + (to.bottom - from.bottom) * fraction,
 )
 
-private val MORPH_CORNER_SHAPES = Array(25) { step ->
-    RoundedCornerShape((step * 50 / 24).coerceIn(0, 50))
-}
-
 internal class PlayerPanelShape(private val bounds: Rect, private val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
@@ -1484,7 +1477,7 @@ internal fun androidx.compose.ui.graphics.GraphicsLayerScope.playerPanelMotion(
     if (frame != null && host != null && p < 0.999f) {
         val bounds = interpolateBounds(frame, Rect(0f, 0f, host.width, host.height), p)
         translationY = 0f
-        shape = PlayerPanelShape(bounds, 26.dp.toPx() * (1f - p))
+        shape = PlayerPanelShape(bounds, frame.height * .5f * (1f - p))
         clip = true
     } else {
         clip = false
@@ -1508,7 +1501,7 @@ internal fun rememberPlayerPanel(
         Rect(dock.left - host.left, dock.top - host.top, dock.right - host.left, dock.bottom - host.top)
             .takeIf { it.width > 0f && it.height > 0f && it.top > 0f && it.top < host.height }
     } else null
-    val travel = (frame?.top ?: host?.height ?: 0f).coerceAtLeast(1f)
+    val travel = if (frame != null && host != null) maxOf(frame.top, host.height - frame.bottom, 1f) else (host?.height ?: 1f).coerceAtLeast(1f)
     val dragging = reveal.dragging
     val fraction = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open, dragging, reveal.released, ui.backPreviewStyle) {
@@ -1518,7 +1511,7 @@ internal fun rememberPlayerPanel(
             var initialVelocity = 0f
             if (reveal.released) {
                 val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
-                val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount.coerceAtMost(0.999f)
+                val dragFraction = (reveal.motion.start + if (reveal.draggingClosed) -dragAmount else dragAmount).coerceIn(0f, 1f)
                 fraction.snapTo(dragFraction)
                 initialVelocity = (-reveal.releaseVelocityPx / travel).coerceIn(-8f, 8f)
                 reveal.releaseVelocityPx = 0f
@@ -1531,19 +1524,28 @@ internal fun rememberPlayerPanel(
                 }
             }
             val destination = if (open) 1f else 0f
-            fraction.settlePlayer(destination, initialVelocity, ui.backPreviewStyle, opening = open)
+            if (!ui.smoothAnimations) fraction.snapTo(destination)
+            else if (frame != null && ui.backPreviewStyle != BackPreviewStyle.OFF) {
+                fraction.animateTo(destination, spring(dampingRatio = 1f, stiffness = 360f,
+                    visibilityThreshold = .001f), initialVelocity = initialVelocity)
+            } else fraction.settlePlayer(destination, initialVelocity, ui.backPreviewStyle, opening = open)
         }
     }
     val currentBackProgress by rememberUpdatedState(backProgress)
-    val readProgress: () -> Float = {
+    val readProgress: () -> Float = remember(reveal, travel) { {
         reveal.backReleaseFraction
             ?: currentBackProgress()?.let { fraction.value * (1f - it.coerceIn(0f, 1f)) }
             ?: if (reveal.dragging || reveal.released) {
                 val amt = (reveal.dragDistance / travel).coerceIn(0f, 1f)
-                if (reveal.draggingClosed) 1f - amt else amt.coerceAtMost(0.999f)
+                (reveal.motion.start + if (reveal.draggingClosed) -amt else amt).coerceIn(0f, 1f)
             } else {
                 fraction.value.coerceIn(0f, 1f)
             }
+    } }
+    SideEffect {
+        reveal.motion.target = host
+        reveal.motion.progress = readProgress
+        reveal.motion.travel = travel
     }
     val layerVisible by remember(open, travel) {
         derivedStateOf { open || readProgress() > 0.001f }
@@ -1589,7 +1591,6 @@ private fun ReaderPlayerLayer(
     val travel = panel.travel
     val readProgress = panel.progress
     val layerVisible = panel.visible
-    val morphing = panel.morphing
     val panelDark = if (layerVisible) panel.stableDark(flowDark, reveal, open) else flowDark
     PlayerFlowTheme(ui.colorMode, panelDark) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
@@ -1600,7 +1601,7 @@ private fun ReaderPlayerLayer(
 
                 val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
                 val dockCover = reveal.dockCover?.takeIf { dock?.contains(it.center) == true }
-                val dockLabels = reveal.dockLabels?.takeIf { dock?.contains(it.center) == true }
+                val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
                 val audioProgress = if (frame != null) readProgress else ({ 1f })
                 // The karaoke action capsule samples the actual player background,
                 // not the wallpaper capture of the page underneath this player layer.
@@ -1618,26 +1619,31 @@ private fun ReaderPlayerLayer(
                         .then(if (ui.isTextReader && ui.textSettings.paged) Modifier else swipeBack)
                         .then(panelModifier),
                 ) {
+                    val backdropMotion = Modifier.matchParentSize().graphicsLayer {
+                        alpha = playerSheetBackgroundAlpha(audioProgress())
+                    }
                     if (isReader) {
                         val colors = rememberPlayerBackdropColors(story)
                         val backdrop = remember(colors) { Brush.verticalGradient(colors) }
-                        Box(Modifier.matchParentSize().background(backdrop))
+                        Box(backdropMotion.background(backdrop))
                     } else {
                         PlayerBackdrop(
                             artwork = artwork,
                             style = ui.playerBackdropStyle,
                             animate = ui.smoothAnimations,
                             flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
-                            modifier = Modifier.matchParentSize().then(
+                            modifier = backdropMotion.then(
                                 if (playerActionBackdrop != null) Modifier.layerBackdrop(playerActionBackdrop) else Modifier,
                             ),
                         )
                     }
+                    androidx.compose.foundation.layout.Spacer(Modifier.matchParentSize()
+                        .sheetHandoff(reveal, panel, host, !isReader && !vinyl))
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             val p = readProgress().coerceIn(0f, 1f)
                             alpha = if (isReader && frame != null && host != null && p < 0.999f) {
-                                ((p - 0.18f) / 0.64f).coerceIn(0f, 1f)
+                                playerSheetContentAlpha(p)
                             } else {
                                 1f
                             }
@@ -1651,12 +1657,16 @@ private fun ReaderPlayerLayer(
                             PlayerScreen(
                                 vm,
                                 ui,
-                                audioDockMotion(dockCover, audioProgress, cover = true,
-                                    vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL,
+                                if (vinyl) Modifier.graphicsLayer {
+                                    shape = androidx.compose.foundation.shape.CircleShape
+                                    clip = true
+                                    alpha = playerSheetContentAlpha(audioProgress())
+                                } else audioDockMotion(dockCover, audioProgress,
+                                    landscape = layout != PlayerLayout.PORTRAIT, lyrics = ui.isKaraoke,
                                     compact = ui.taskbarStyle == com.novel.book.app.model.TaskbarStyle.PILL_CD),
-                                audioDockMotion(dockLabels, audioProgress),
-                                audioDockMotion(dockCover, audioProgress, platter = true),
-                                animateVinyl = open && !morphing && ui.standaloneSettingsRoute == null,
+                                Modifier.graphicsLayer { alpha = playerSheetContentAlpha(audioProgress()) },
+                                Modifier.graphicsLayer { alpha = playerSheetContentAlpha(audioProgress()) },
+                                animateVinyl = layerVisible && ui.standaloneSettingsRoute == null,
                                 dockProgress = audioProgress,
                                 selectedSentenceIndex = selectedSentenceIndex,
                                 onSelectSentence = onSelectSentence,
@@ -1680,8 +1690,7 @@ private class AudioCoverShape(val x: Float, val y: Float) : Shape {
 }
 
 internal fun audioDockMotion(
-    dock: Rect?, progress: () -> Float, cover: Boolean = false, vinyl: Boolean = false,
-    platter: Boolean = false, compact: Boolean = false,
+    dock: Rect?, progress: () -> Float, landscape: Boolean, lyrics: Boolean, compact: Boolean,
 ) = Modifier.layout { measurable, constraints ->
     val child = measurable.measure(constraints)
     layout(child.width, child.height) {
@@ -1690,32 +1699,20 @@ internal fun audioDockMotion(
             val p = progress().coerceIn(0f, 1f)
             if (size.minDimension <= 0f) return@placeWithLayer
             transformOrigin = TransformOrigin(0f, 0f)
-            val target = dock?.takeIf { it.width > 0 && it.height > 0 }
-            if (target != null && origin != null) {
-                val sx = target.width / size.width
-                val sy = target.height / size.height
-                scaleY = sy + (1f - sy) * p
-                scaleX = if (cover || platter) sx + (1f - sx) * p else scaleY
-                translationX = (target.left - origin.x) * (1f - p)
-                translationY = (target.top - origin.y) * (1f - p)
-            }
-            if (target != null && !cover && !platter) {
-                val width = (target.width + (size.width - target.width) * p) / scaleX
-                shape = PlayerPanelShape(Rect(0f, 0f, width, size.height), 0f)
-                clip = true
-            }
-            if (platter || target == null) alpha = ((p - .18f) / .64f).coerceIn(0f, 1f)
-            if (cover) {
-                val end = if (vinyl) size.minDimension / 2 else audioCoverRadius(size.width, size.height, 24.dp.toPx())
-                val start = (if (compact) 8.dp else 6.dp).toPx()
-                val radius = if (vinyl) {
-                    val circle = minOf(size.width * scaleX, size.height * scaleY) / 2f
-                    start + (circle - start) * (p * 4f).coerceAtMost(1f)
-                } else start + (end - start) * p
-                shape = AudioCoverShape(radius / scaleX, radius / scaleY)
-                clip = true
-                if (!vinyl) shadowElevation = 12.dp.toPx() * p
-            }
+            if (dock != null && !dock.isEmpty && origin != null) {
+                val full = Rect(origin, size)
+                val rect = if (lyrics) sharedContainerRect(dock, full, p)
+                    else sheetArtworkFrame(dock, full, p, landscape)
+                scaleX = rect.width / size.width
+                scaleY = rect.height / size.height
+                translationX = rect.left - origin.x
+                translationY = rect.top - origin.y
+            } else alpha = playerSheetContentAlpha(p)
+            val start = (if (compact) 8.dp else 6.dp).toPx()
+            val radius = start + (audioCoverRadius(size.width, size.height, 24.dp.toPx()) - start) * p
+            shape = AudioCoverShape(radius / scaleX, radius / scaleY)
+            clip = true
+            shadowElevation = 12.dp.toPx() * p
         }
     }
 }
@@ -1727,113 +1724,26 @@ internal fun PlayerPanelState.stableDark(dark: Boolean?, reveal: PlayerRevealSta
 
 @Composable
 internal fun PlayerMorphOverlay(
-    story: com.novel.book.app.model.Story? = null,
-    song: Song? = null,
-    chapterTitle: String,
-    host: Rect,
-    dockCover: Rect?,
-    fullCover: Rect?,
-    dockLabels: Rect?,
-    fullLabels: Rect?,
-    lyrics: Boolean,
-    vinyl: Boolean,
-    roundDock: Boolean = false,
-    musicArt: MusicArt? = null,
+    song: Song, host: Rect, musicArt: MusicArt, source: Rect, target: Rect,
+    linear: Boolean, landscape: Boolean, roundDock: Boolean, startCorner: Float, endCorner: Float,
     readProgress: () -> Float,
 ) {
-    val density = LocalDensity.current
-    if (dockCover != null) {
-        val targetCover = fullCover ?: dockCover
-        val baseW = targetCover.width.coerceAtLeast(1f)
-        val baseH = targetCover.height.coerceAtLeast(1f)
-        if (vinyl) {
-            val baseDiameter = (baseW / 0.67f).coerceAtLeast(1f)
-            VinylPlatter(
-                Modifier
-                    .size(with(density) { baseDiameter.toDp() })
-                    .graphicsLayer {
-                        val p = readProgress().coerceIn(0f, 1f)
-                        val vf = ((p - 0.12f) / 0.78f).coerceIn(0f, 1f)
-                        val rect = interpolateBounds(dockCover, targetCover, p)
-                        val diameter = rect.width * (1f + (1f / 0.67f - 1f) * vf)
-                        val s = (diameter / baseDiameter).coerceAtLeast(0.01f)
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        translationX = rect.center.x - host.left - diameter / 2f
-                        translationY = rect.center.y - host.top - diameter / 2f
-                        scaleX = s
-                        scaleY = s
-                        alpha = vf
-                    },
-            )
+    // Refit the actual bitmap within the changing frame instead of stretching a square layer.
+    fun frame(p: Float) = if (linear) sharedContainerRect(source, target, p)
+        else sheetArtworkFrame(source, target, p, landscape)
+    MusicCoverFace(song, musicArt, Modifier.layout { measurable, constraints ->
+        val rect = frame(readProgress())
+        val child = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(
+            rect.width.roundToInt().coerceAtLeast(1), rect.height.roundToInt().coerceAtLeast(1)))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            child.placeWithLayer((rect.left - host.left).roundToInt(), (rect.top - host.top).roundToInt()) {
+                val p = readProgress().coerceIn(0f, 1f)
+                val start = if (roundDock) minOf(source.width, source.height) / 2f else startCorner.dp.toPx()
+                val radius = if (musicArt.circle) size.minDimension / 2f else
+                    start + (endCorner.dp.toPx() - start) * p
+                shape = RoundedCornerShape(radius)
+                clip = true
+            }
         }
-        val coverModifier = Modifier
-                .size(with(density) { baseW.toDp() }, with(density) { baseH.toDp() })
-                .graphicsLayer {
-                    val p = readProgress().coerceIn(0f, 1f)
-                    val rect = interpolateBounds(dockCover, targetCover, p)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    translationX = rect.left - host.left
-                    translationY = rect.top - host.top
-                    scaleX = (rect.width / baseW).coerceAtLeast(0.01f)
-                    scaleY = (rect.height / baseH).coerceAtLeast(0.01f)
-                    val curMin = minOf(rect.width, rect.height).coerceAtLeast(1f)
-                    val cornerPx = if (musicArt?.circle == true) {
-                        curMin * .5f
-                    } else if (roundDock) {
-                        curMin * 0.5f * (1f - p) + 12.dp.toPx() * p
-                    } else if (vinyl) {
-                        val vf = ((p - 0.12f) / 0.78f).coerceIn(0f, 1f)
-                        val startPx = 6.dp.toPx()
-                        startPx + (curMin / 2f - startPx) * vf
-                    } else {
-                        if (song != null && lyrics) (8f + 4f * p).dp.toPx()
-                        else (6f + (if (song != null || lyrics) 6f else 18f) * p).dp.toPx()
-                    }
-                    val pct = (cornerPx / curMin * 100f).coerceIn(0f, 50f)
-                    val step = (pct / 50f * 24f).roundToInt().coerceIn(0, 24)
-                    shape = MORPH_CORNER_SHAPES[step]
-                    clip = true
-                }
-        if (song != null && musicArt != null) MusicCoverFace(song, musicArt, coverModifier)
-        else if (song != null) AlbumArt(song, coverModifier, 0.dp)
-        else CoverArt(requireNotNull(story), modifier = coverModifier, corner = 0.dp, sizeHintPx = 640)
-    }
-    if (dockLabels != null) {
-        val targetLabels = fullLabels ?: dockLabels
-        val baseW = targetLabels.width.coerceAtLeast(1f)
-        val baseH = targetLabels.height.coerceAtLeast(1f)
-        val typography = MiuixTheme.textStyles
-        Column(
-            Modifier
-                .width(with(density) { baseW.toDp() })
-                .graphicsLayer {
-                    val p = readProgress().coerceIn(0f, 1f)
-                    val rect = interpolateBounds(dockLabels, targetLabels, p)
-                    val s = (rect.height / baseH).coerceIn(0.62f, 1.15f)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    translationX = rect.left - host.left
-                    translationY = rect.top - host.top
-                    scaleX = s
-                    scaleY = s
-                }
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                song?.title ?: requireNotNull(story).title,
-                style = typography.title3,
-                color = MiuixTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                chapterTitle,
-                style = typography.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    })
 }
