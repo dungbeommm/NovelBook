@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.DpSize
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import com.novel.book.app.presentation.*
 import com.novel.book.app.presentation.components.*
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import com.novel.book.app.presentation.screens.DetailLinkRow
 import com.novel.book.app.presentation.screens.FilmResultRow
 import com.novel.book.app.presentation.screens.SearchCategoryRow
@@ -316,7 +319,10 @@ private fun VideoTitleRow(
     val selection = if (onLongClick != null) Modifier
         .semantics { selected = isSelected }
         .noGrayCombinedClick(onClick = onClick, onLongClick = onLongClick)
-        .then(if (isSelected) Modifier.border(2.dp, cs.primary, RoundedCornerShape(20.dp)) else Modifier)
+        .then(if (isSelected) {
+            val radius = CardDefaults.CornerRadius * (LocalMiuixAppearance.current.tuning().corner / 100f)
+            Modifier.border(2.dp, cs.primary, rememberSquircleShape(RoundedCornerShape(radius)))
+        } else Modifier)
     else Modifier
     WallpaperCard(Modifier.fillMaxWidth().then(selection), insideMargin = PaddingValues(0.dp)) {
         ReaderBasicComponent(

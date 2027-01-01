@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.musicTime
 import com.novel.book.app.video.VideoCover
@@ -643,7 +644,7 @@ private fun ResumeBanner(
         BannerLayout.STORIES, BannerLayout.FULL -> Modifier.aspectRatio(1.85f)
     }
     val gap = 10.dp
-    val corner = 18.dp
+    val corner = 18.dp * (LocalMiuixAppearance.current.tuning().corner / 100f)
     val shape = RoundedCornerShape(corner)
     val inset = 8.dp
     val open: (Story) -> Unit = { story ->
@@ -693,7 +694,7 @@ private fun ResumeBanner(
                             val coverHeight = minOf(maxHeight, maxWidth * .59f)
                             Row(Modifier.fillMaxWidth().height(coverHeight), horizontalArrangement = Arrangement.spacedBy(inset)) {
                                 CoverArt(story, modifier = Modifier.fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true),
-                                    corner = corner - inset, sizeHintPx = 360, onArtwork = { art = BannerArtwork(it) })
+                                    corner = (corner - inset).coerceAtLeast(0.dp), sizeHintPx = 360, onArtwork = { art = BannerArtwork(it) })
                                 BannerCaption(story, false, coverHeight < 100.dp, Modifier.weight(1f).fillMaxHeight())
                             }
                         }
@@ -713,7 +714,7 @@ private fun ResumeBanner(
                         val albumInset = if (stacked) 8.dp else (maxHeight - side) / 2
                         val album: @Composable () -> Unit = {
                             key(song.id, song.artwork) {
-                                AlbumArt(song, Modifier.size(side), (corner - albumInset).coerceAtLeast(8.dp)) { art = BannerArtwork(it) }
+                                AlbumArt(song, Modifier.size(side), (corner - albumInset).coerceAtLeast(0.dp)) { art = BannerArtwork(it) }
                             }
                         }
                         val labels: @Composable () -> Unit = {
@@ -816,6 +817,7 @@ private fun HomeRecommendations(
     onRetry: () -> Unit,
     onOpen: (NovelBookBookItem, NovelBookExtension) -> Unit,
 ) {
+    val cardShape = RoundedCornerShape(18.dp * (LocalMiuixAppearance.current.tuning().corner / 100f))
     HomeSection(title, onSettings = onSettings) {
         val shelf = recommendations.shelf
         if (shelf != null && hasSource) {
@@ -833,7 +835,7 @@ private fun HomeRecommendations(
                         var caption by remember { mutableIntStateOf(0) }
                         val heightPx = with(androidx.compose.ui.platform.LocalDensity.current) { cardSize.height.roundToPx() }
                         Box(Modifier.size(cardSize)
-                            .readerPressClick(onClick = { onOpen(book, shelf.source) }).clip(RoundedCornerShape(18.dp))) {
+                            .readerPressClick(onClick = { onOpen(book, shelf.source) }).clip(cardShape)) {
                             GradientCoverArtwork(clearUntil = minOf(.63f, coverClearFraction(heightPx, caption))) { modifier ->
                                 CoverArt(
                                     colorHex = coverColor, imageUrl = book.cover, bookUrl = book.link,
