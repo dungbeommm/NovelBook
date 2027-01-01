@@ -494,6 +494,10 @@ internal fun MusicLibrary(
     }
 }
 
+// Melox SortScrollPosition.kt (d19d5a1, GPL-3.0): keep the numeric viewport
+// on reorder instead of letting LazyLayout follow the old first item's key.
+private class RenderedMusicGroupSort(var key: Any)
+
 @Composable
 private fun MusicGroupedLibrary(
     music: LocalMusic, rows: List<Song>, category: Int, query: String,
@@ -514,6 +518,25 @@ private fun MusicGroupedLibrary(
     }
     val artists = remember(artistGroups, artistConfig, query) {
         sortMusicArtists(artistGroups.filter { query.isBlank() || it.name.contains(query, true) }, artistConfig)
+    }
+    val sortKey: Any = if (album) albumConfig.field to albumConfig.descending else artistConfig
+    val itemCount = if (album) albums.size else artists.size
+    val layoutKey: Any = if (album) albumConfig.gridStyle else Unit
+    val renderedSort = remember(category, query, itemCount, layoutKey) { RenderedMusicGroupSort(sortKey) }
+    SideEffect {
+        if (renderedSort.key != sortKey) {
+            // requestScrollToItem takes precedence over stable-key anchoring in
+            // the next measure. At the top, reversing A→Z therefore stays at
+            // (0, 0), rather than scrolling to the previous first artist/album.
+            if (album) {
+                albumGrid.requestScrollToItem(albumGrid.firstVisibleItemIndex.coerceIn(0, (itemCount - 1).coerceAtLeast(0)),
+                    albumGrid.firstVisibleItemScrollOffset)
+            } else {
+                artistList.requestScrollToItem(artistList.firstVisibleItemIndex.coerceIn(0, (itemCount - 1).coerceAtLeast(0)),
+                    artistList.firstVisibleItemScrollOffset)
+            }
+            renderedSort.key = sortKey
+        }
     }
     val index = remember(album, albums, artists, albumConfig.field, artistConfig.field, query) {
         val map = linkedMapOf<String, Int>()
