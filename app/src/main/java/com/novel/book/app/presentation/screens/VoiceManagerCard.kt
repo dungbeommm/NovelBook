@@ -528,7 +528,7 @@ private fun VoiceActionCluster(
     ) {
         if (preview != null) {
             IconButton(onClick = preview, modifier = Modifier.size(32.dp)) {
-                Icon(ReaderIcons.Play, "Nghe thử ${variant.name}", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
+                Icon(ReaderIcons.PlayFill, "Nghe thử ${variant.name}", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
             }
         }
         if (voice != null) {

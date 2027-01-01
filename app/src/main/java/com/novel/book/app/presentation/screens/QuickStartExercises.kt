@@ -186,7 +186,7 @@ internal fun QuickStartReadingControls(vm: PlayerViewModel, ui: UiState, comic: 
             BasicComponent(
                 title = "Nghe thử",
                 summary = voiceName,
-                startAction = { Icon(ReaderIcons.Play, null, Modifier.size(24.dp)) },
+                startAction = { Icon(ReaderIcons.PlayFill, null, Modifier.size(24.dp)) },
                 onClick = { vm.previewVoice(ui.selectedVoice, ui.speed) },
             )
             ui.voiceActionStatus?.let { BasicComponent(summary = it) }

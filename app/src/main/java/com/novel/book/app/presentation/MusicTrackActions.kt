@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
@@ -43,6 +44,27 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
         }
     }
     val edit = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { music.refresh() }
+    var lyricBusy by remember(song.id) { mutableStateOf(false) }
+    fun lyricOperation(action: suspend () -> Unit) {
+        if (lyricBusy) return
+        lyricBusy = true
+        scope.launch {
+            try {
+                action()
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                message("Không đọc được tệp lời bài hát")
+            } finally {
+                lyricBusy = false
+            }
+        }
+    }
+    val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) lyricOperation {
+            music.importLyrics(song, uri)
+            message("Đã nhập lời bài hát")
+        }
+    }
     fun delete() {
         if (Build.VERSION.SDK_INT >= 30 && uri.authority == MediaStore.AUTHORITY) {
             runCatching {
@@ -76,6 +98,28 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
                 }
                 when (page) {
                     "Thông tin bài hát" -> MusicFileDetails(song)
+                    "Lời bài hát" -> PlayerSheetCard {
+                        var delay by remember(song.id) { mutableIntStateOf(music.lyricDelayFor(song)) }
+                        PreciseSliderPreference(title = "Độ trễ", value = delay.toFloat(), defaultValue = 0f,
+                            valueRange = -5000f..5000f, steps = 99, inputUnit = "ms",
+                            valueText = { "${it.roundToInt()} ms" },
+                            onValueChange = {
+                                delay = (it / 100).roundToInt() * 100
+                                music.setTrackLyricDelay(song, delay, persist = false)
+                            },
+                            onValueChangeFinished = { music.setTrackLyricDelay(song, delay) })
+                        ReaderArrowPreference(title = "Chọn tệp lời",
+                            summary = "LRC, SPL, TTML, YRC, KRC, QRC, LYS, SRT, VTT hoặc TXT",
+                            enabled = !lyricBusy, onClick = { lyricsPicker.launch(arrayOf("*/*")) })
+                        ReaderArrowPreference(title = "Dùng lại lời tự động",
+                            summary = "Bỏ bản lời nhập thủ công của bài này",
+                            enabled = !lyricBusy, onClick = {
+                                lyricOperation {
+                                    music.restoreLyrics(song)
+                                    message("Đã dùng lại lời tự động")
+                                }
+                            })
+                    }
                     "Danh sách phát" -> PlayerSheetCard {
                         var name by remember { mutableStateOf("") }
                         fun add(title: String) {
@@ -106,6 +150,7 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
                                 .onFailure { message("Không có trình chỉnh sửa tương thích") }
                         }
                         TrackAction("Chia sẻ", ReaderIcons.Share) { close(); shareMusic(context, music, song) }
+                        TrackAction("Lời bài hát", ReaderIcons.TextExtraction) { page = "Lời bài hát" }
                         TrackAction("Thông tin bài hát", ReaderIcons.Info) { page = "Thông tin bài hát" }
                         TrackAction("Ẩn bài hát", ReaderIcons.Hide) { music.hideSong(song); close(); message("Có thể hiện lại trong menu sắp xếp") }
                         TrackAction("Xóa bài hát", ReaderIcons.Delete) { confirm = true }

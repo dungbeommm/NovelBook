@@ -697,7 +697,7 @@ private fun KaraokeLyricsList(
         }
         ReaderGlassActionBar(
             items = listOf(
-                ReaderGlassAction(ReaderIcons.Play, "Đọc từ đây", contentDescription = "Đọc từ câu này"),
+                ReaderGlassAction(ReaderIcons.PlayFill, "Đọc từ đây", contentDescription = "Đọc từ câu này"),
                 ReaderGlassAction(ReaderIcons.Copy, "Sao chép", contentDescription = "Sao chép câu"),
                 ReaderGlassAction(ReaderIcons.Microphone, "Sửa phát âm"),
                 ReaderGlassAction(ReaderIcons.Close1, "Hủy", contentDescription = "Hủy chọn câu"),

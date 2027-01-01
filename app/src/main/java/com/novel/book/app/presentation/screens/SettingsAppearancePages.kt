@@ -652,7 +652,7 @@ private fun MiniPlayerPreview(style: TaskbarStyle) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.size(unit * 10).background(cs.onPrimary, RoundedCornerShape(unit * 3)))
             if (!compact) Box(Modifier.fillMaxWidth(.58f).height(unit * 3).background(cs.onPrimary, pill))
-            Icon(ReaderIcons.Play, null, Modifier.size(unit * 10), tint = cs.onPrimary)
+            Icon(ReaderIcons.PlayFill, null, Modifier.size(unit * 10), tint = cs.onPrimary)
         }
     }
 }
@@ -840,12 +840,12 @@ internal fun PlaybackAppearancePage(vm: PlayerViewModel, ui: UiState, route: Str
                 if (music.optionEnabled("covers", true)) MusicSwitch(music, "rect", "Cho phép ảnh bìa chữ nhật")
             } }
             SettingsRoute.APPEARANCE_LYRICS -> item {
-                com.novel.book.app.presentation.LyricsInterfacePreferences(music)
+                com.novel.book.app.presentation.LyricsLongTermPreferences(music)
             }
             SettingsRoute.APPEARANCE_MUSIC -> item { SettingsPreferenceGroup {
                 ArrowPreference(title = "Kiểu trang phát", summary = music.appearance.cover.label,
                     onClick = { navigateTo(SettingsRoute.APPEARANCE_COVER) })
-                ArrowPreference(title = "Giao diện lời bài hát", summary = "Kiểu chữ, hiệu ứng, phiên âm và nguồn lời",
+                ArrowPreference(title = "Giao diện lời bài hát", summary = "Lời dưới bìa, trình phát thu nhỏ và nguồn lời",
                     onClick = { navigateTo(SettingsRoute.APPEARANCE_LYRICS) })
                 MusicSwitch(music, "progress", "Thanh tiến trình của trình phát thu nhỏ")
                 ReaderDropdownPreference(title = "Phổ âm thanh", items = listOf("Tắt", "Cột", "Sóng"),

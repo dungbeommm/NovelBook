@@ -255,7 +255,7 @@ internal fun LibraryScreen(
             ReaderGlassActionBar(
                 items = listOf(
                     ReaderGlassAction(ReaderIcons.Info, "Thông tin"),
-                    ReaderGlassAction(if (story.isComic || story.readText) ReaderIcons.Book else ReaderIcons.Play, if (story.isComic || story.readText) "Đọc tiếp" else "Nghe tiếp"),
+                    ReaderGlassAction(if (story.isComic || story.readText) ReaderIcons.Book else ReaderIcons.PlayFill, if (story.isComic || story.readText) "Đọc tiếp" else "Nghe tiếp"),
                     ReaderGlassAction(ReaderIcons.Delete, "Xoá"),
                     ReaderGlassAction(ReaderIcons.Close1, "Hủy"),
                 ),

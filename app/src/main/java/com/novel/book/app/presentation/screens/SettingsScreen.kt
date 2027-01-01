@@ -265,7 +265,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
 
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Thanh phát thu nhỏ", "Kiểu cố định hoặc nổi cho truyện, nhạc và phim"),
     SettingsCategory(SettingsRoute.APPEARANCE_MUSIC, "Giao diện phát nhạc", "Phổ âm thanh, tiến trình và màn hình"),
-    SettingsCategory(SettingsRoute.APPEARANCE_LYRICS, "Giao diện lời bài hát", "Cỡ chữ, độ đậm, hiệu ứng, bản dịch, phiên âm và thứ tự ưu tiên nguồn lời"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LYRICS, "Giao diện lời bài hát", "Lời dưới bìa, trình phát thu nhỏ và nguồn lời"),
     SettingsCategory(SettingsRoute.APPEARANCE_COVER, "Kiểu trang phát", "Ảnh bìa, nền và hiệu ứng lật"),
     SettingsCategory(SettingsRoute.APPEARANCE_SONGS, "Danh sách bài hát", "Ảnh bìa trong danh sách"),
     SettingsCategory(SettingsRoute.APPEARANCE_AUDIO, "Giao diện phát Audio", "Chuyển chương, cỡ chữ và cuộn theo lời đọc"),

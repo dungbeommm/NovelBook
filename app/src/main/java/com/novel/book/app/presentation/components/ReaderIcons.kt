@@ -199,6 +199,7 @@ internal object ReaderIcons {
     val Phone by lazy { MiuixIcons.Symbol.Phone.toImageVector() }
     val Photos by lazy { MiuixIcons.Symbol.Photos.toImageVector() }
     val Play by lazy { MiuixIcons.Symbol.Play.toImageVector() }
+    val PlayFill get() = MusicPlay
     val VolumeHigh by lazy { MiuixIcons.Symbol.VolumeHigh.toImageVector() }
     val PlaybackSpeed by lazy { MiuixIcons.Symbol.PlaybackSpeed.toImageVector() }
     val PlaybackSpeedFill by lazy {

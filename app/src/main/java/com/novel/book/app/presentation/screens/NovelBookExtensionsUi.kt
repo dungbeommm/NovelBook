@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -103,7 +102,6 @@ import com.novel.book.app.presentation.components.ReaderSearchHeaderField
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
 import com.novel.book.app.presentation.components.searchHeaderPosition
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.importNovelBookZipUri
@@ -148,8 +146,10 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
 import com.novel.book.app.presentation.components.readerModalButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassRenderer
@@ -1262,8 +1262,8 @@ private fun NovelBookInstalledExtensionCard(
                         }
                     }
                 }
-                .onFailure { err ->
-                    loadError = err.message ?: "Không tải được cấu hình của extension."
+                .onFailure {
+                    loadError = "Không tải được cấu hình của tiện ích."
                     // Static + scanned fields never need the network/script, keep them usable.
                     runCatching {
                         NovelBookConfigDiscovery.fromSettingFiles(ext) +
@@ -1278,72 +1278,101 @@ private fun NovelBookInstalledExtensionCard(
             loadingFields = false
         }
 
+        val noFields = !loadingFields && resolvedFields.isEmpty()
+        val noConfig = noFields && loadError == null
+        val close = { showConfigDialog = false }
         ReaderDialog(
             show = true,
             title = "Cấu hình ${ext.metadata.name}",
-            onDismissRequest = { showConfigDialog = false },
+            summary = if (noConfig) "Tiện ích không khai báo trường cấu hình nào." else null,
+            onDismissRequest = close,
         ) {
             Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (loadingFields) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text("Đang tải tuỳ chọn cài đặt...", style = MiuixTheme.textStyles.body2)
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (!noConfig) {
+                    // Measure the footer first; only the fields scroll when a small screen
+                    // or the keyboard leaves less space for the native dialog content.
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (loadingFields) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text("Đang tải tuỳ chọn cài đặt...", style = MiuixTheme.textStyles.body2)
+                            }
                         }
-                    }
-                    if (!loadError.isNullOrBlank()) {
-                        Text(
-                            text = loadError.orEmpty(),
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.error,
-                        )
-                    }
-                    if (!loadingFields && resolvedFields.isEmpty()) {
-                        Text(
-                            text = "Extension không khai báo trường cấu hình nào.",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
-                        )
-                    }
-                    for (field in resolvedFields) {
-                        val modeLower = field.mode.trim().lowercase()
-                        val formatLower = field.format.trim().lowercase()
-                        when {
-                            modeLower in setOf("switch", "checkbox", "boolean", "toggle") -> {
-                                val checked = draft[field.key].orEmpty().equals("true", ignoreCase = true) ||
-                                    draft[field.key].orEmpty() == "1"
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                        Text(field.title, style = MiuixTheme.textStyles.body1)
-                                        if (field.description.isNotBlank()) {
-                                            Text(
-                                                field.description,
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = cs.onSurfaceVariantSummary,
-                                            )
-                                        }
-                                    }
-                                    ReaderSwitch(
+                        loadError?.takeIf { it.isNotBlank() }?.let { message ->
+                            Text(
+                                text = message,
+                                style = MiuixTheme.textStyles.body2,
+                                color = cs.error,
+                            )
+                        }
+                        for (field in resolvedFields) {
+                            val modeLower = field.mode.trim().lowercase()
+                            val formatLower = field.format.trim().lowercase()
+                            when {
+                                modeLower in setOf("switch", "checkbox", "boolean", "toggle") -> {
+                                    val checked = draft[field.key].orEmpty().equals("true", ignoreCase = true) ||
+                                        draft[field.key].orEmpty() == "1"
+                                    SwitchPreference(
+                                        title = field.title,
+                                        summary = field.description.takeIf { it.isNotBlank() },
                                         checked = checked,
                                         onCheckedChange = { draft[field.key] = if (it) "true" else "false" },
                                     )
                                 }
-                            }
-                            field.options.isNotEmpty() || modeLower == "select" -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(field.title, style = MiuixTheme.textStyles.subtitle)
+                                field.options.isNotEmpty() || modeLower == "select" -> {
+                                    ReaderDropdownPreference(
+                                        title = field.title,
+                                        summary = field.description.takeIf { it.isNotBlank() },
+                                        items = field.options.map { it.title },
+                                        selectedIndex = field.options.indexOfFirst { it.value == draft[field.key].orEmpty() },
+                                        enabled = field.options.isNotEmpty(),
+                                        onSelectedIndexChange = { index ->
+                                            field.options.getOrNull(index)?.let { draft[field.key] = it.value }
+                                        },
+                                    )
+                                }
+                                else -> {
+                                    val isPassword = formatLower == "password" || modeLower == "password" ||
+                                        field.key.contains("pass", ignoreCase = true) ||
+                                        field.key.contains("secret", ignoreCase = true)
+                                    val visible = revealedPasswords[field.key] == true
+                                    TextField(
+                                        value = draft[field.key].orEmpty(),
+                                        onValueChange = { draft[field.key] = it },
+                                        singleLine = true,
+                                        keyboardOptions = if (isPassword) KeyboardOptions(keyboardType = KeyboardType.Password)
+                                            else KeyboardOptions.Default,
+                                        visualTransformation = if (isPassword && !visible) {
+                                            PasswordVisualTransformation()
+                                        } else {
+                                            VisualTransformation.None
+                                        },
+                                        trailingIcon = if (isPassword) {
+                                            {
+                                                TextButton(
+                                                    colors = readerModalTextButtonColors(),
+                                                    text = if (visible) "Ẩn" else "Hiện",
+                                                    onClick = { revealedPasswords[field.key] = !visible },
+                                                    textStyle = MiuixTheme.textStyles.footnote2,
+                                                )
+                                            }
+                                        } else null,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = field.title,
+                                    )
                                     if (field.description.isNotBlank()) {
                                         Text(
                                             field.description,
@@ -1351,85 +1380,40 @@ private fun NovelBookInstalledExtensionCard(
                                             color = cs.onSurfaceVariantSummary,
                                         )
                                     }
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        val selectedVal = draft[field.key].orEmpty()
-                                        for (opt in field.options) {
-                                            Button(
-                                                onClick = { draft[field.key] = opt.value },
-                                                colors = if (selectedVal == opt.value) {
-                                                    readerModalButtonColors(GlassDialogButtonRole.Primary)
-                                                } else {
-                                                    readerModalButtonColors()
-                                                },
-                                                minHeight = 36.dp,
-                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            ) {
-                                                Text(opt.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            else -> {
-                                val isPassword = formatLower == "password" || modeLower == "password" ||
-                                    field.key.contains("pass", ignoreCase = true) ||
-                                    field.key.contains("secret", ignoreCase = true)
-                                val visible = revealedPasswords[field.key] == true
-                                TextField(
-                                    value = draft[field.key].orEmpty(),
-                                    onValueChange = { draft[field.key] = it },
-                                    singleLine = true,
-                                    visualTransformation = if (isPassword && !visible) {
-                                        PasswordVisualTransformation()
-                                    } else {
-                                        VisualTransformation.None
-                                    },
-                                    trailingIcon = if (isPassword) {
-                                        {
-                                            TextButton(
-                                                colors = readerModalTextButtonColors(),
-                                                text = if (visible) "Ẩn" else "Hiện",
-                                                onClick = { revealedPasswords[field.key] = !visible },
-                                                textStyle = MiuixTheme.textStyles.footnote2,
-                                            )
-                                        }
-                                    } else null,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = field.title,
-                                )
-                                if (field.description.isNotBlank()) {
-                                    Text(
-                                        field.description,
-                                        style = MiuixTheme.textStyles.footnote2,
-                                        color = cs.onSurfaceVariantSummary,
-                                    )
                                 }
                             }
                         }
                     }
                 }
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                TextButton(
-                        colors = readerModalTextButtonColors(),
-                        text = "Huỷ",
-                        onClick = { showConfigDialog = false },
+                if (noFields) {
+                    ExtensionConfigDialogButton(
+                        text = "Đóng",
+                        onClick = close,
+                        modifier = Modifier.fillMaxWidth(),
+                        role = GlassDialogButtonRole.Primary,
                     )
-                TextButton(
-                        text = "Lưu",
-                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                        enabled = !loadingFields,
-                        onClick = {
-                            onSaveConfig(draft.toMap())
-                            showConfigDialog = false
-                        },
-                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (useMiuixGlass()) 12.dp else 20.dp),
+                    ) {
+                        ExtensionConfigDialogButton(
+                            text = "Hủy",
+                            onClick = close,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ExtensionConfigDialogButton(
+                            text = "Lưu",
+                            role = GlassDialogButtonRole.Primary,
+                            enabled = !loadingFields && resolvedFields.isNotEmpty(),
+                            onClick = {
+                                onSaveConfig(draft.toMap())
+                                close()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1439,6 +1423,35 @@ private fun NovelBookInstalledExtensionCard(
                 confirmDelete = false
                 onDelete()
             }
+    }
+}
+
+@Composable
+private fun ExtensionConfigDialogButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    role: GlassDialogButtonRole = GlassDialogButtonRole.Normal,
+) {
+    if (useMiuixGlass()) {
+        GlassDialogButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            role = role,
+        ) {
+            Text(text, style = MiuixTheme.textStyles.button)
+        }
+    } else {
+        top.yukonga.miuix.kmp.basic.TextButton(
+            text = text,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            minHeight = 50.dp,
+            colors = readerModalTextButtonColors(role),
+        )
     }
 }
 
@@ -1960,7 +1973,6 @@ private fun ExploreBookRow(
             imageUrl = item.cover,
             modifier = Modifier.size(width = 52.dp, height = 72.dp),
             corner = 10.dp,
-            label = item.name,
             sizeHintPx = 160,
             fallbackKey = item.link,
             shape = RoundedCornerShape(10.dp),
@@ -2002,7 +2014,7 @@ private fun ExploreBookRow(
             CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
         } else {
             IconButton(onClick = onPlay, modifier = Modifier.size(36.dp)) {
-                Icon(ReaderIcons.Play, "Nghe ngay", tint = cs.primary)
+                Icon(ReaderIcons.PlayFill, "Nghe ngay", tint = cs.primary)
             }
         }
     }

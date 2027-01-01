@@ -11,8 +11,6 @@ import com.novel.book.app.R
 import com.novel.book.app.presentation.screens.HyperProgressBar
 import com.novel.book.app.presentation.screens.pullDownPlayer
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -42,6 +40,9 @@ import com.novel.book.app.presentation.components.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Translate
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -93,20 +94,6 @@ internal fun MusicPlayer(music: LocalMusic, ui: UiState, loaded: LoadedMusicArt?
     var viewport by remember { mutableStateOf<Rect?>(null) }
     val host = viewport
     val panel = rememberPlayerPanel(host, reveal, music.expanded, ui)
-    val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                music.importLyrics(song, uri)
-            } catch (error: Exception) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                music.error = "Không đọc được tệp lời bài hát"
-            }
-        }
-    }
-    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) { music.selectLyricsFolder(uri) }
-    }
     Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
         if (!panel.visible) return@Box
         CompositionLocalProvider(LocalPlayerReveal provides reveal) {
@@ -122,10 +109,7 @@ internal fun MusicPlayer(music: LocalMusic, ui: UiState, loaded: LoadedMusicArt?
         }
     }
     if (music.expanded && music.pane.isNotEmpty()) PlayerFlowTheme(ui.colorMode, sheetDark) {
-        MusicSheets(music, song,
-            pick = { picker.launch(arrayOf("*/*")) },
-            chooseFolder = { folder.launch(null) },
-            restore = { scope.launch { music.restoreLyrics(song) } })
+        MusicSheets(music)
     }
 }
 
@@ -421,7 +405,7 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
         state is LyricsUiState.Available -> lyricPagePresentation(state)
         else -> state
     }
-    val pickFile = { music.pane = LYRICS_SETTINGS }
+    val lyricSettings = { music.pane = LYRICS_SETTINGS }
     var browse by remember { mutableStateOf<LyricBrowseAnchor?>(null) }
     var resume by remember { mutableIntStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -491,11 +475,21 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
         }
         if (!music.hideControlsOnLyrics) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
-            ReaderIconButton(onClick = pickFile, backgroundColor = Color.Transparent) {
+            ReaderIconButton(onClick = lyricSettings, backgroundColor = Color.Transparent) {
                 Icon(ReaderIcons.TextExtraction, "Cài đặt lời bài hát", Modifier.size(28.dp), tint = colors.onSurface.copy(alpha = .78f))
             }
-            if (browse != null) ReaderIconButton(onClick = { resume++ }) {
-                Icon(painterResource(R.drawable.music_locate), "Về dòng đang hát", Modifier.size(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).noGrayCombinedClick(
+                    onClick = { music.setOption("translation", if (music.translations) 0 else 1) },
+                    onLongClick = { music.pane = LYRICS_TRANSLATION },
+                ), contentAlignment = Alignment.Center) {
+                    Icon(MiuixIcons.Symbol.Translate.toImageVector(),
+                        "Bản dịch và phiên âm (nhấn giữ để cài đặt)", Modifier.size(28.dp),
+                        tint = if (music.translations) colors.primary else colors.onSurface.copy(alpha = .78f))
+                }
+                if (browse != null) ReaderIconButton(onClick = { resume++ }) {
+                    Icon(painterResource(R.drawable.music_locate), "Về dòng đang hát", Modifier.size(24.dp))
+                }
             }
         }
     }

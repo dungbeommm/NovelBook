@@ -402,7 +402,7 @@ private fun ApiVoicePreviewButton(label: String, onClick: () -> Unit) {
         backgroundColor = colors.secondaryContainer,
     ) {
         Icon(
-            ReaderIcons.Play,
+            ReaderIcons.PlayFill,
             "Nghe thử $label",
             modifier = Modifier.size(20.dp),
             tint = colors.onSecondaryContainer,

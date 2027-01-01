@@ -775,7 +775,7 @@ private fun SearchResultRow(
                     tint = colors.onSurfaceVariantActions,
                 )
                 SearchActionButton(
-                    icon = ReaderIcons.Play,
+                    icon = ReaderIcons.PlayFill,
                     description = if (film == null) "Nghe chương 1" else "Phát phim",
                     onClick = onPlay,
                     loading = opening,

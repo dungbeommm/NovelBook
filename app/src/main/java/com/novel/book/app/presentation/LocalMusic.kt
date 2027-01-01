@@ -265,8 +265,13 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var lyricsFolder by mutableStateOf(prefs.getString("lyrics_folder", null))
         private set
     var lyricDelay by mutableIntStateOf(0)
-    fun saveDelay(song: Song) {
-        prefs.edit().putInt("offset:" + song.id, lyricDelay).apply()
+    fun lyricDelayFor(song: Song): Int =
+        if (current?.id == song.id) lyricDelay else prefs.getInt("offset:" + song.id, 0)
+
+    fun setTrackLyricDelay(song: Song, delay: Int, persist: Boolean = true) {
+        val resolved = delay.coerceIn(-5000, 5000)
+        if (current?.id == song.id) lyricDelay = resolved
+        if (persist) prefs.edit().putInt("offset:" + song.id, resolved).apply()
     }
     var hideControlsOnLyrics by mutableStateOf(prefs.getBoolean("hide_controls_on_lyrics", false))
         private set

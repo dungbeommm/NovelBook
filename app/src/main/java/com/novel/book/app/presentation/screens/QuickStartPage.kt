@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -65,8 +67,12 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -104,10 +110,18 @@ import androidx.compose.foundation.pager.rememberPagerState
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderTabPager
 import com.novel.book.app.presentation.components.rememberReaderTabSelection
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class QuickStartGoal(val label: String, val tab: String) {
-    TEXT("Đọc truyện chữ", "Truyện chữ"), COMIC("Đọc truyện tranh", "Truyện tranh"),
+private enum class QuickStartGoal(val label: String, val tab: String, val compactTab: String = tab) {
+    TEXT("Đọc truyện chữ", "Truyện chữ", "Chữ"), COMIC("Đọc truyện tranh", "Truyện tranh", "Tranh"),
     AUDIO("Nghe truyện Audio", "Audio"), MUSIC("Nghe nhạc", "Nhạc"),
 }
 
@@ -148,7 +162,6 @@ internal fun QuickStartPage(
     } ?: QuickStartStep.WELCOME) }
     var choices by rememberSaveable { mutableIntStateOf(prefs.getInt("choices", 0)) }
     val goals = remember(choices) { QuickStartGoal.entries.filter { choices and (1 shl it.ordinal) != 0 } }
-    val labels = remember(goals) { goals.map { it.tab } }
     val pageCount = goals.size.coerceAtLeast(1)
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     var manualTheme by rememberSaveable {
@@ -240,7 +253,9 @@ internal fun QuickStartPage(
             if (animate) glow.animateTo(1f, tween(860, easing = LinearOutSlowInEasing)) else glow.snapTo(1f)
         }
     }
-    val glassBackdrop = if (useMiuixGlass() && !com.novel.book.app.engine.RenderRecovery.restricted) backdrop else null
+    val glassBackdrop = if (useMiuixGlass() &&
+        !com.novel.book.app.engine.RenderRecovery.restricted && isRuntimeShaderSupported()
+    ) backdrop else null
     Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
         Box(Modifier.fillMaxSize()) {
             QuickStartGlow(animate && entrance && navigationActive, { glow.value },
@@ -281,13 +296,24 @@ internal fun QuickStartPage(
                                 val body: @Composable (QuickStartStep) -> Unit = { current ->
                                     Column(Modifier.fillMaxSize()) {
                                         if (current == QuickStartStep.CONTENT) {
-                                            ReaderFilterTabs(labels, contentTabs.selectedIndex, contentTabs.onSelect,
-                                                Modifier.fillMaxWidth(), minWidth = 62.dp, maxWidth = 140.dp)
-                                            ReaderTabPager(pager = contentPager, selection = contentTabs,
-                                                modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
-                                                goals.getOrNull(index)?.let { goal ->
-                                                    pageState.SaveableStateProvider(goal.name) {
-                                                        QuickStartContentTab(goal, vm, ui, ::openCatalog) { importExtensionOpen = true }
+                                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                                val compact = maxHeight < 350.dp
+                                                Column(Modifier.fillMaxSize()) {
+                                                    QuickStartStepHeading(
+                                                        step = QuickStartStep.CONTENT,
+                                                        compact = compact,
+                                                        modifier = Modifier
+                                                            .padding(top = if (compact) 4.dp else 12.dp,
+                                                                bottom = if (compact) 8.dp else 16.dp),
+                                                    )
+                                                    QuickStartContentTabs(goals, contentTabs.selectedIndex, contentTabs.onSelect)
+                                                    ReaderTabPager(pager = contentPager, selection = contentTabs,
+                                                        modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
+                                                        goals.getOrNull(index)?.let { goal ->
+                                                            pageState.SaveableStateProvider(goal.name) {
+                                                                QuickStartContentTab(goal, vm, ui, ::openCatalog) { importExtensionOpen = true }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -467,16 +493,35 @@ private fun QuickStartHero(
 @Composable
 private fun QuickStartBackButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
     val colors = MiuixTheme.colorScheme
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier,
-        backgroundColor = colors.surfaceContainerHigh,
-        cornerRadius = 25.dp,
-        minHeight = 46.dp,
-        minWidth = 46.dp,
-    ) {
+    val glyph: @Composable () -> Unit = {
         Icon(ReaderIcons.ChevronBackward, "Quay lại bước trước", Modifier.size(23.dp), tint = colors.onSurface)
+    }
+    // Use this setup scene's QuickStartGlow capture explicitly, rather than
+    // inheriting a containing TopAppBar's backdrop.
+    val setupBackdrop = LocalPageWallpaperBackdrop.current
+    if (useMiuixGlass() && setupBackdrop != null &&
+        !com.novel.book.app.engine.RenderRecovery.restricted && isRuntimeShaderSupported()
+    ) {
+        GlassIconButton(
+            onClick = { if (enabled) onClick() },
+            inheritTopBarMaterial = false,
+            backdrop = setupBackdrop,
+            shading = LocalGlassRenderer.current == GlassRenderer.Miuix,
+            size = 46.dp,
+            modifier = if (enabled) modifier else modifier.alpha(0.42f).clearAndSetSemantics { disabled() },
+            content = glyph,
+        )
+    } else {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier,
+            backgroundColor = colors.surfaceContainerHigh,
+            cornerRadius = 25.dp,
+            minHeight = 46.dp,
+            minWidth = 46.dp,
+            content = glyph,
+        )
     }
 }
 
@@ -526,6 +571,78 @@ private fun QuickStartGlow(
     }
 }
 
+// Keep this heading outside the content pager, so it remains visible and
+// unchanged while swiping between the selected setup goals.
+@Composable
+private fun QuickStartStepHeading(
+    step: QuickStartStep,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val colors = MiuixTheme.colorScheme
+    val icon = when (step) {
+        QuickStartStep.RESTORE -> ReaderIcons.BackupFill
+        QuickStartStep.CONTENT -> MiuixIcons.Symbol.GridView.toImageVector()
+        QuickStartStep.THEME -> ReaderIcons.Tune
+        else -> ReaderIcons.Book
+    }
+    if (compact) {
+        // On a short/landscape window keep the heading above the pager but
+        // place its icon beside its text, leaving space for scrolling content.
+        Row(
+            modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp), tint = colors.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(step.title, style = MiuixTheme.textStyles.title3)
+                Text(step.description, style = MiuixTheme.textStyles.body2, color = colors.onSurfaceVariantSummary)
+            }
+        }
+    } else {
+        Column(
+            modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp), tint = colors.primary)
+            Text(step.title, style = MiuixTheme.textStyles.headline1, textAlign = TextAlign.Center)
+            Text(
+                step.description,
+                style = MiuixTheme.textStyles.body1,
+                color = colors.onSurfaceVariantSummary,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickStartContentTabs(
+    goals: List<QuickStartGoal>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    if (goals.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val styles = MiuixTheme.textStyles
+        // ReaderFilterTabs uses equal-width segments and 4dp content padding.
+        // Measure both text styles so labels stay intact when selection moves.
+        val innerWidth = maxWidth - GlassSegmentedTabRowDefaults.TrackPadding * 2 -
+            GlassSegmentedTabRowDefaults.TabGap * (goals.size - 1)
+        val labelWidthPx = with(LocalDensity.current) { (innerWidth / goals.size - 8.dp).coerceAtLeast(0.dp).toPx() }
+        val labels = goals.map { goal ->
+            val fits = measurer.measure(goal.tab, style = styles.subtitle).size.width <= labelWidthPx &&
+                measurer.measure(goal.tab, style = styles.body2).size.width <= labelWidthPx
+            if (fits) goal.tab else goal.compactTab
+        }
+        ReaderFilterTabs(labels, selectedIndex, onSelect, Modifier.fillMaxWidth(),
+            minWidth = 62.dp, maxWidth = 140.dp)
+    }
+}
+
 @Composable
 private fun QuickStartStepContent(
     step: QuickStartStep,
@@ -540,7 +657,6 @@ private fun QuickStartStepContent(
     forward: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
     val reveal = remember(step) { Animatable(if (animate) 0f else 1f) }
     LaunchedEffect(step) {
         if (animate) reveal.animateTo(1f, tween(330, easing = LinearOutSlowInEasing))
@@ -553,32 +669,14 @@ private fun QuickStartStepContent(
         verticalArrangement = Arrangement.spacedBy(25.dp),
     ) {
         item("heading") {
-            Column(
-                modifier = Modifier.fillMaxWidth().drawWithContent {
+            QuickStartStepHeading(
+                step = step,
+                modifier = Modifier.drawWithContent {
                     val width = size.width * reveal.value
                     if (forward) clipRect(right = width) { this@drawWithContent.drawContent() }
                     else clipRect(left = size.width - width) { this@drawWithContent.drawContent() }
                 },
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val icon = when (step) {
-                    QuickStartStep.RESTORE -> ReaderIcons.BackupFill
-                        QuickStartStep.CONTENT -> ReaderIcons.Download
-                        QuickStartStep.THEME -> ReaderIcons.Tune
-                    else -> ReaderIcons.Book
-                }
-                Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp), tint = colors.primary)
-                    val title = step.title
-                    val description = step.description
-                Text(title, style = MiuixTheme.textStyles.headline1, textAlign = TextAlign.Center)
-                Text(
-                    description,
-                    style = MiuixTheme.textStyles.body1,
-                    color = colors.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            )
         }
         when (step) {
             QuickStartStep.WELCOME -> Unit

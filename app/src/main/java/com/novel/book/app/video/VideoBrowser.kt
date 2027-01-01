@@ -71,7 +71,7 @@ internal fun VideoEntry() {
     val context = LocalContext.current
     WallpaperCard(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter), insideMargin = PaddingValues(0.dp)) {
         ReaderArrowPreference(title = "Xem phim", summary = "Nguồn phim, phim đã lưu và lịch sử xem",
-            startAction = { Icon(ReaderIcons.Play, null) },
+            startAction = { Icon(ReaderIcons.PlayFill, null) },
             onClick = { VideoActivity.open(context) })
     }
 }
@@ -320,7 +320,7 @@ private fun VideoTitleRow(
                 VideoCover(title, Modifier.size(width = 56.dp, height = 78.dp).clip(RoundedCornerShape(8.dp)))
             },
             endActions = {
-                Icon(if (isSelected) ReaderIcons.Ok else if (history) ReaderIcons.Play else ReaderIcons.ChevronForward,
+                Icon(if (isSelected) ReaderIcons.Ok else if (history) ReaderIcons.PlayFill else ReaderIcons.ChevronForward,
                     null, Modifier.size(20.dp),
                     tint = if (history || isSelected) cs.primary else cs.onSurfaceVariantActions)
             },
@@ -594,7 +594,7 @@ private fun VideoContent(
                     ReaderGlassActionBar(
                         items = listOf(
                             ReaderGlassAction(ReaderIcons.Info, "Thông tin", enabled = available),
-                            ReaderGlassAction(ReaderIcons.Play, if (latest == null) "Xem phim" else "Xem tiếp", enabled = available),
+                            ReaderGlassAction(ReaderIcons.PlayFill, if (latest == null) "Xem phim" else "Xem tiếp", enabled = available),
                             ReaderGlassAction(ReaderIcons.Delete, "Bỏ lưu"),
                             ReaderGlassAction(ReaderIcons.Close1, "Hủy"),
                         ),

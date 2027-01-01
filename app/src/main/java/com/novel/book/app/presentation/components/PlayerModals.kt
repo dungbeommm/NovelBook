@@ -423,7 +423,7 @@ internal fun SessionChapterList(
                             ) {
                                 if (item.isCurrent) {
                                     Icon(
-                                        if (reading) ReaderIcons.Book else ReaderIcons.Play,
+                                        if (reading) ReaderIcons.Book else ReaderIcons.PlayFill,
                                         contentDescription = if (reading) "Đang đọc" else "Đang phát",
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
