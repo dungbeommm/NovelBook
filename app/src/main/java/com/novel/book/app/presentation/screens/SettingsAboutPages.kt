@@ -139,6 +139,26 @@ internal fun SettingsAboutPage(
     // and scrolling controls, following the Miuix sample's layout.
     val shaderSupported = !com.novel.book.app.engine.RenderRecovery.restricted && isRuntimeShaderSupported()
     val logoBackdrop = if (shaderSupported) rememberLayerBackdrop() else null
+    val logoBlendModifier = if (logoBackdrop != null) Modifier.textureBlur(
+        backdrop = logoBackdrop,
+        shape = RoundedCornerShape(16.dp),
+        blurRadius = 100f,
+        noiseCoefficient = BlurDefaults.NoiseCoefficient,
+        colors = BlurDefaults.blurColors(blendColors = logoBlend),
+        contentBlendMode = BlendMode.DstIn,
+    ) else Modifier
+    val toast = remember { arrayOfNulls<android.widget.Toast>(1) }
+    fun announce(message: String) {
+        toast[0]?.cancel()
+        toast[0] = android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).also { it.show() }
+    }
+    var unlocking by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(videoUnlocked) {
+        if (videoUnlocked && unlocking) {
+            unlocking = false
+            announce("Đã mở khóa tính năng Phim!")
+        }
+    }
     val bottomInset = LocalBottomBarInset.current
     fun Modifier.heroFade(start: Float) = graphicsLayer {
         val fraction = ((scrollProgress - start) / 0.15f).coerceIn(0f, 1f)
@@ -209,14 +229,7 @@ internal fun SettingsAboutPage(
                                         modifier = Modifier.padding(top = 12.dp, bottom = 5.dp)
                                             .heroFade(0.20f)
                                             .then(
-                                                if (logoBackdrop != null) Modifier.textureBlur(
-                                                    backdrop = logoBackdrop,
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    blurRadius = 100f,
-                                                    noiseCoefficient = BlurDefaults.NoiseCoefficient,
-                                                    colors = BlurDefaults.blurColors(blendColors = logoBlend),
-                                                    contentBlendMode = BlendMode.DstIn,
-                                                ) else Modifier,
+                                                logoBlendModifier,
                                             ),
                                         color = colors.onBackground,
                                         fontWeight = FontWeight.Bold,
@@ -283,18 +296,22 @@ internal fun SettingsAboutPage(
                                         }
                                     }
                                 }
-                                // The list is a sibling of the hero. Put the actual bitmap above it so
-                                // ordinary Compose clicks reach the icon instead of the scroll container.
-                                // A fixed box keeps the layout valid while the async bitmap is loading.
-                                Box(Modifier.size(88.dp).heroFade(0.35f)) {
-                                    SelectedLauncherAppIcon(
-                                        Modifier.fillMaxSize().then(
+
+                                Box(Modifier.size(88.dp).heroFade(0.20f)) {
+                                    Icon(ReaderIcons.Book, "NovelBook",
+                                        Modifier.fillMaxSize().then(logoBlendModifier).then(
                                             if (canTapLogo) Modifier.clickable(
                                                 interactionSource = logoInteraction,
                                                 indication = null,
                                                 role = Role.Button,
                                                 onClick = {
-                                                    if (logoTaps.tap(canTapLogo)) onUnlockVideo()
+                                                    if (logoTaps.tap(canTapLogo)) {
+                                                        toast[0]?.cancel()
+                                                        unlocking = true
+                                                        onUnlockVideo()
+                                                    } else if (logoTaps.remaining in 1..5) {
+                                                        announce("Nhấn thêm ${logoTaps.remaining} lần để mở khóa Phim")
+                                                    }
                                                 },
                                             ) else Modifier,
                                         ),

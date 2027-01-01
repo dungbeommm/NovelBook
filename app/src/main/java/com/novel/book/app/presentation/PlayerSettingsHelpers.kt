@@ -3,7 +3,6 @@ package com.novel.book.app.presentation
 import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.UpdateCacheCleanup
 import android.webkit.CookieManager
-import android.webkit.WebStorage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -618,7 +617,10 @@ fun PlayerViewModel.clearBrowserPrivacyData(
         runCatching { CookieManager.getInstance().flush() }
     }
     if (clearCache) {
-        runCatching { WebStorage.getInstance().deleteAllData() }
+        runCatching {
+            val view = android.webkit.WebView(ctx)
+            try { view.clearCache(true) } finally { view.destroy() }
+        }
         runCatching { File(ctx.cacheDir, "WebView").deleteRecursively() }
     }
     refreshStatsAndStorage()

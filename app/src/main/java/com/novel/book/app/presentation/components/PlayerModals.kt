@@ -7,7 +7,6 @@ import com.novel.book.app.presentation.components.readerPressClick
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,7 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,7 +113,9 @@ import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
 
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.Slider
+import android.media.AudioManager
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
@@ -189,7 +189,7 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         else -> return
     }
 
-    PlayerBottomSheet(title, vm::closeSheet, scrollBody = sheet in setOf(TEXT_READER_TYPE, TEXT_READER_THEME, "player_options", "more", "speed", "audio", "sleep") ||
+    PlayerBottomSheet(title, vm::closeSheet, progressiveHeader = sheet != "chapters", scrollBody = sheet in setOf(TEXT_READER_TYPE, TEXT_READER_THEME, "player_options", "more", "speed", "audio", "sleep") ||
         (sheet == "voice" && !useReaderWideLayout())) {
         when (sheet) {
             "chapters" -> ChapterListSheetContent(vm, ui)
@@ -205,9 +205,10 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-internal fun PlayerBottomSheet(title: String?, onDismiss: () -> Unit, scrollBody: Boolean = true, content: @Composable () -> Unit) {
+internal fun PlayerBottomSheet(title: String?, onDismiss: () -> Unit, scrollBody: Boolean = true, progressiveHeader: Boolean = true, content: @Composable () -> Unit) {
     ReaderBottomSheet(
         scrollBody = scrollBody,
+        progressiveHeader = progressiveHeader,
         show = true,
         sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
         title = title,
@@ -537,7 +538,6 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
             icon = ReaderIcons.PlaybackSpeedFill,
             value = ui.speed.coerceIn(0.5f, 3f),
             max = 3f,
-            increment = 0.1f,
             valueSuffix = "×",
             onValueChange = { vm.setSpeed(it, closeSheet = false) },
         )
@@ -548,21 +548,47 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
             icon = ReaderIcons.SoundWave,
             value = ui.pitch.coerceIn(0.5f, 2f),
             max = 2f,
-            increment = 0.05f,
             valueSuffix = "",
             onValueChange = vm::setPitch,
         )
     }
     PlayerSheetColumn {
         PlayerSheetCard {
+            val context = LocalContext.current
+            val audio = remember(context) { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
+            val stream = AudioManager.STREAM_MUSIC
+            fun readVolume(): Int = (100f * audio.getStreamVolume(stream) /
+                audio.getStreamMaxVolume(stream).coerceAtLeast(1)).roundToInt()
+            var percent by remember(audio) { mutableIntStateOf(readVolume()) }
+            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(audio, lifecycle) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    // Read only while this sheet is visible, including route and hardware key changes.
+                    while (true) {
+                        percent = readVolume()
+                        kotlinx.coroutines.delay(250)
+                    }
+                }
+            }
             PreciseSliderPreference(
                 title = "Âm lượng",
                 valueText = { "${it.roundToInt()}%" },
-                value = ui.playerVolume * 100f,
+                value = percent.toFloat(),
+                enabled = !audio.isVolumeFixed,
                 defaultValue = 100f,
                 inputUnit = "%",
                 valueRange = 0f..100f,
-                onValueChange = { vm.setPlayerVolume(it / 100f) },
+                onValueChange = {
+                    if (!audio.isVolumeFixed) {
+                        val index = (audio.getStreamMaxVolume(stream) * it / 100f).roundToInt()
+                        try {
+                            audio.setStreamVolume(stream, index, 0)
+                        } catch (_: SecurityException) {
+                            // Device policy can restrict volume changes.
+                        }
+                        percent = readVolume()
+                    }
+                },
                 sliderHeight = if (wide) 20.dp else 24.dp,
                 startAction = { Icon(ReaderIcons.VolumeHigh, null, Modifier.size(20.dp)) },
             )
@@ -590,7 +616,6 @@ internal fun VoiceAdjustment(
     icon: ImageVector,
     value: Float,
     max: Float,
-    increment: Float,
     valueSuffix: String,
     onValueChange: (Float) -> Unit,
 ) {
@@ -600,7 +625,6 @@ internal fun VoiceAdjustment(
     val formatter = remember(locale) {
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     }
-    val controlName = title.lowercase(locale)
     val changeStep: (Float) -> Unit = { next -> onValueChange(snapIncrement(next, 0.05f, min, max)) }
     PreciseSliderPreference(
         title = title,
@@ -613,59 +637,7 @@ internal fun VoiceAdjustment(
         valueText = { formatter.format(it.toDouble()) + valueSuffix },
         sliderHeight = sliderHeight,
         startAction = { Icon(icon, null, Modifier.size(20.dp)) },
-        sliderRow = {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AudioStepButton(
-                    icon = ReaderIcons.Minus,
-                    description = "Giảm $controlName",
-                    diameter = sliderHeight,
-                    onClick = { changeStep(value - increment) },
-                    enabled = value > min,
-                )
-                Slider(value = value, onValueChange = changeStep, modifier = Modifier.weight(1f),
-                    valueRange = min..max, height = sliderHeight)
-                AudioStepButton(
-                    icon = ReaderIcons.Add,
-                    description = "Tăng $controlName",
-                    diameter = sliderHeight,
-                    onClick = { changeStep(value + increment) },
-                    enabled = value < max,
-                )
-            }
-        },
     )
-}
-
-@Composable
-private fun AudioStepButton(
-    icon: ImageVector,
-    description: String,
-    diameter: Dp,
-    onClick: () -> Unit,
-    enabled: Boolean,
-) {
-    val colors = MiuixTheme.colorScheme
-    val glass = useGlassCards()
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(40.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(diameter).then(
-                if (glass) Modifier.readerCardMaterial(colors.surfaceContainerHigh, CircleShape)
-                else Modifier.background(colors.secondaryContainer, CircleShape),
-            ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = description,
-                modifier = Modifier.size(16.dp),
-                tint = if (!enabled) colors.disabledOnSecondaryVariant else if (glass) colors.onSurface else colors.onSecondaryContainer,
-            )
-        }
-    }
 }
 
 @Composable
@@ -1279,30 +1251,12 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
 @Composable
 fun DeleteDialogModal(vm: PlayerViewModel, ui: UiState) {
     val story = ui.storyToDelete
-    val cs = MiuixTheme.colorScheme
     val storyToDelete = story ?: return
-    ReaderDialog(
-        show = true,
-        title = "Xoá toàn bộ dữ liệu truyện?",
-        summary = "Bạn có chắc chắn muốn xóa truyện “${storyToDelete.title}”? Thao tác sẽ xoá lịch sử, tiến độ, lịch sử chương, dữ liệu tải trước, cache và tệp EPUB trong app. Không thể hoàn tác.",
-        onDismissRequest = { vm.askDelete(null) },
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextButton(
-                colors = readerModalTextButtonColors(),
-                text = "Hủy",
-                onClick = { vm.askDelete(null) },
-            )
-            TextButton(
-                text = "Xóa",
-                onClick = { vm.deleteFromLibrary(storyToDelete.id) },
-                colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
-            )
-        }
-    }
+    com.novel.book.app.presentation.ReaderDeleteDialog(
+        title = "Xóa toàn bộ dữ liệu truyện?",
+        summary = "Xóa “${storyToDelete.title}” cùng lịch sử, tiến độ, lịch sử chương, dữ liệu tải trước, cache và tệp EPUB trong app? Không thể hoàn tác.",
+        onDismiss = { vm.askDelete(null) },
+    ) { vm.deleteFromLibrary(storyToDelete.id) }
 }
 
 @Composable

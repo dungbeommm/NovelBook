@@ -19,11 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,7 +50,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.disabled
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.FrameRateMode
@@ -75,16 +73,15 @@ import com.novel.book.app.presentation.components.PlaybackOptionsPreferences
 import com.novel.book.app.presentation.components.ReadingDisplayPreferences
 import com.novel.book.app.presentation.MusicCover
 import com.novel.book.app.presentation.melox.ImmersiveFeather
-import com.novel.book.app.presentation.AlbumArt
+import com.novel.book.app.presentation.rememberMusicArtwork
+import androidx.compose.ui.graphics.asImageBitmap
 import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.DynamicFlowColorMode
-import androidx.compose.foundation.clickable
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderTabPager
 import com.novel.book.app.presentation.components.rememberReaderTabSelection
-import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.setMiuixBackdropBlur
@@ -99,17 +96,13 @@ import com.novel.book.app.presentation.theme.readerThemePreviewColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.anim.folmeSpring
-import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.DockOrderSettings
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.RadioButton
 import com.novel.book.app.presentation.components.PreciseSliderPreference
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -124,7 +117,7 @@ internal fun SettingsAppearancePage(
     vm: PlayerViewModel,
     ui: UiState,
     onOpenStyle: () -> Unit,
-    onOpenLayout: () -> Unit,
+    onNavigate: (String) -> Unit,
     onOpenFont: () -> Unit,
     onOpenIcon: () -> Unit,
     onOpenWallpaper: (() -> Unit)?,
@@ -364,11 +357,16 @@ internal fun SettingsAppearancePage(
                                         summary = "Chọn hoặc nhập phông cho ứng dụng",
                                         onClick = onOpenFont,
                                     )
-                                    ArrowPreference(
-                                        title = "Tuỳ chỉnh bố cục & hiển thị",
-                                        summary = "Thanh phát thu nhỏ và tiến độ trên bìa thư viện",
-                                        onClick = onOpenLayout,
-                                    )
+                                    ArrowPreference(title = "Thanh phát thu nhỏ", summary = ui.taskbarStyle.title,
+                                        onClick = { onNavigate(SettingsRoute.APPEARANCE_LAYOUT_DOCK) })
+                                    ArrowPreference(title = "Giao diện phát nhạc", summary = "Kiểu bìa, nền, phổ âm thanh và thông tin phát",
+                                        onClick = { onNavigate(SettingsRoute.APPEARANCE_MUSIC) })
+                                    ArrowPreference(title = "Giao diện phát Audio", summary = "Chuyển chương, bìa, nền và lời truyện",
+                                        onClick = { onNavigate(SettingsRoute.APPEARANCE_AUDIO) })
+                                    ArrowPreference(title = "Danh sách bài hát", summary = "Hiển thị và tỷ lệ ảnh bìa trong danh sách",
+                                        onClick = { onNavigate(SettingsRoute.APPEARANCE_SONGS) })
+                                    SwitchPreference(title = "Tiến độ trên bìa trong Thư viện", checked = ui.showCoverProgress,
+                                        onCheckedChange = vm::setShowCoverProgress)
                                 }
                             }
                         }
@@ -390,11 +388,11 @@ internal fun SettingsAppearancePage(
                                 FrameRateMode.FPS_120 to "120 Hz",
                             )
                             Column {
-                                SettingsSubHeader("Trình phát & màn hình")
+                                SettingsSubHeader("Màn hình")
                                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                                     SwitchPreference(
                                         title = "Giữ màn hình luôn sáng",
-                                        summary = "Giữ màn hình sáng khi đang mở lời truyện",
+                                        summary = "Không tự tắt màn hình khi đang sử dụng NovelBook",
                                         checked = ui.keepScreenAwake,
                                         onCheckedChange = vm::setKeepScreenAwake,
                                     )
@@ -550,81 +548,6 @@ internal fun SettingsAppearancePage(
 }
 
 @Composable
-internal fun SettingsAppearanceLayoutPage(
-    vm: PlayerViewModel,
-    ui: UiState,
-    onNavigate: (String) -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item("playback_pages") {
-            SettingsPreferenceGroup {
-                ArrowPreference(title = "Giao diện phát nhạc", onClick = { onNavigate(SettingsRoute.APPEARANCE_MUSIC) })
-                ArrowPreference(title = "Danh sách bài hát", onClick = { onNavigate(SettingsRoute.APPEARANCE_SONGS) })
-                ArrowPreference(title = "Giao diện phát Audio", onClick = { onNavigate(SettingsRoute.APPEARANCE_AUDIO) })
-            }
-        }
-        item("layout_custom") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Tuỳ biến giao diện")
-                SettingsPreferenceGroup {
-                    SettingsGroupedTile(
-                        title = "Thanh phát thu nhỏ",
-                        subtitle = ui.taskbarStyle.title,
-                        shape = RectangleShape,
-                        leadingContent = {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(cs.secondaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(ReaderIcons.Earphones, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(18.dp))
-                            }
-                        },
-                        trailingContent = {
-                            Icon(
-                                ReaderIcons.ChevronForward,
-                                null,
-                                tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = { onNavigate(SettingsRoute.APPEARANCE_LAYOUT_DOCK) },
-                    )
-                }
-            }
-        }
-
-        item("layout_cover") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Ảnh bìa & danh sách")
-                SettingsPreferenceGroup {
-                    SettingsToggleTile(
-                        title = "Tiến độ trên bìa trong Thư viện",
-                        subtitle = "Hiện phần trăm đã đọc hoặc nghe trên thẻ truyện trong Thư viện",
-                        checked = ui.showCoverProgress,
-                        onCheckedChange = { vm.setShowCoverProgress(it) },
-                        shape = RectangleShape,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun SettingsMiniPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
     val colors = MiuixTheme.colorScheme
     LazyColumn(
@@ -645,82 +568,122 @@ internal fun SettingsMiniPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
                 color = colors.onSurfaceVariantSummary,
             )
         }
-        items(TaskbarStyle.entries.size, key = { TaskbarStyle.entries[it].id }, contentType = { "taskbar_style_card" }) { index ->
-            val style = TaskbarStyle.entries[index]
-            val selected = ui.taskbarStyle == style
-            Card(
-                modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
-                insideMargin = PaddingValues(12.dp),
-                onClick = { vm.setTaskbarStyle(style) },
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .readerCardMaterial(colors.surface, 16.dp)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    contentAlignment = if (style == TaskbarStyle.PILL_CD) Alignment.CenterEnd else Alignment.Center,
-                ) {
-                    MiniPlayerPreview(style)
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            style.title,
-                            style = MiuixTheme.textStyles.body1,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) colors.primary else colors.onSurface,
-                        )
-                        Text(style.subtitle, style = MiuixTheme.textStyles.body2, color = colors.onSurfaceVariantSummary)
+        item("mini_gallery") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TaskbarStyle.entries.forEach { style ->
+                    AppearancePreviewCard(when (style) {
+                        TaskbarStyle.FIXED -> "Cố định"
+                        TaskbarStyle.FLOATING_PILL -> "Nổi đầy đủ"
+                        TaskbarStyle.PILL_CD -> "Nổi thu gọn"
+                    }, ui.taskbarStyle == style, { vm.setTaskbarStyle(style) }, Modifier.weight(1f)) {
+                        MiniPlayerPreview(style)
                     }
-                    RadioButton(selected = selected, onClick = null)
                 }
             }
         }
     }
 }
 
+// Melox ThemeModeSelector / PlaybackStyleSettingsScreen (GPL-3.0).
+@Composable
+internal fun AppearancePreviewCard(
+    label: String,
+    isSelected: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    preview: @Composable () -> Unit,
+) {
+    MiuixCard(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            role = Role.RadioButton
+            selected = isSelected
+            if (onClick == null) disabled()
+        },
+        cornerRadius = 26.dp,
+        insideMargin = PaddingValues(vertical = 6.dp),
+        colors = CardDefaults.defaultColors(color = Color.Transparent),
+        onClick = onClick,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .squircleBorder(
+                    width = 3.dp,
+                    color = if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
+                    cornerRadius = 26.dp,
+                )
+                .padding(6.dp),
+        ) {
+            preview()
+        }
+        Text(
+            text = label,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            color = if (isSelected) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.onSurfaceSecondary,
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+
 @Composable
 private fun MiniPlayerPreview(style: TaskbarStyle) {
-    val colors = MiuixTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
+    val fixed = style == TaskbarStyle.FIXED
     val compact = style == TaskbarStyle.PILL_CD
-    val widthModifier = when (style) {
-        TaskbarStyle.FIXED -> Modifier.fillMaxWidth()
-        TaskbarStyle.FLOATING_PILL -> Modifier.widthIn(max = 248.dp).fillMaxWidth()
-        TaskbarStyle.PILL_CD -> Modifier.width(148.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(.56f).clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainer)) {
+        val unit = maxWidth / 100
+        val pill = RoundedCornerShape(50)
+        Column(Modifier.fillMaxSize().padding(unit * 7), verticalArrangement = Arrangement.spacedBy(unit * 6)) {
+            Box(Modifier.fillMaxWidth(.55f).height(unit * 7).background(cs.onSurface.copy(alpha = .22f), pill))
+            repeat(4) {
+                Box(Modifier.fillMaxWidth().height(unit * 18).background(cs.onSurface.copy(alpha = .07f), RoundedCornerShape(unit * 4)))
+            }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = unit * 5).fillMaxWidth(.86f)
+            .height(unit * 13).background(cs.onSurface.copy(alpha = .12f), pill))
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = if (fixed) 0.dp else unit * 6, bottom = unit * 21)
+            .fillMaxWidth(if (fixed) 1f else if (compact) .44f else .93f).height(unit * 16)
+            .background(cs.primary, if (fixed) RectangleShape else pill).padding(horizontal = unit * 4),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(unit * 10).background(cs.onPrimary, RoundedCornerShape(unit * 3)))
+            if (!compact) Box(Modifier.fillMaxWidth(.58f).height(unit * 3).background(cs.onPrimary, pill))
+            Icon(ReaderIcons.Play, null, Modifier.size(unit * 10), tint = cs.onPrimary)
+        }
     }
-    Card(
-        modifier = widthModifier.shadow(3.dp, RoundedCornerShape(24.dp)),
-        cornerRadius = 24.dp,
-        insideMargin = PaddingValues(0.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(colors.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(ReaderIcons.Book, null, Modifier.size(17.dp), tint = colors.onSurfaceVariantSummary)
-            }
-            if (compact) {
-                Spacer(Modifier.weight(1f))
-            } else {
-                Column(Modifier.weight(1f)) {
-                    Text("Tên truyện", style = MiuixTheme.textStyles.footnote1, maxLines = 1)
-                    Text("Chương 1", style = MiuixTheme.textStyles.footnote2, maxLines = 1, color = colors.onSurfaceVariantSummary)
+}
+
+@Composable
+private fun PlaybackStylePreviews(music: com.novel.book.app.presentation.LocalMusic) {
+    val look = music.appearance
+    val song = music.current ?: music.songs.firstOrNull()
+    val bitmap = rememberMusicArtwork(song, song != null)?.bitmap
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        MusicCover.entries.forEach { cover ->
+            AppearancePreviewCard(cover.label, look.cover == cover, {
+                if (cover != look.cover) music.updateAppearance(look.copy(cover = cover))
+            }, Modifier.weight(1f)) {
+                val immersive = cover == MusicCover.IMMERSIVE
+                val circle = cover == MusicCover.CIRCLE
+                val fit = if (immersive) look.immersiveRectangular else !circle && look.rectangular
+                MiuixCard(Modifier.fillMaxWidth(), cornerRadius = 20.dp, insideMargin = PaddingValues(0.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(.9f), contentAlignment = Alignment.Center) {
+                        val edge = if (fit && bitmap != null && bitmap.width < bitmap.height) .14f else 0f
+                        val size = Modifier.size(if (immersive) maxWidth else maxWidth * .74f)
+                            .then(if (immersive && !com.novel.book.app.engine.RenderRecovery.restricted)
+                                ImmersiveFeather(edge, edge, .14f, .14f).previewMask(1f) else Modifier)
+                        if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), null,
+                            size.clip(RoundedCornerShape(if (circle) 100.dp else if (immersive) 0.dp else 10.dp)),
+                            contentScale = if (fit) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop)
+                        else Box(size.clip(RoundedCornerShape(if (circle) 100.dp else 10.dp))
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                            Icon(ReaderIcons.Music1, null)
+                        }
+                    }
                 }
-            }
-            if (compact) ReaderChapterSkipIcon(previous = true, size = 16.dp, tint = colors.onSurface)
-            Icon(ReaderIcons.Play, null, Modifier.size(18.dp), tint = colors.onSurface)
-            if (compact) {
-                ReaderChapterSkipIcon(previous = false, size = 16.dp, tint = colors.onSurface)
-            } else {
-                Icon(ReaderIcons.Playlist, null, Modifier.size(17.dp), tint = colors.onSurfaceVariantSummary)
             }
         }
     }
@@ -728,7 +691,7 @@ private fun MiniPlayerPreview(style: TaskbarStyle) {
 
 // Adapted from KeiHome's ThemeAppearancePreview (Apache-2.0).
 @Composable
-private fun ThemeModePreview(
+internal fun ThemeModePreview(
     title: String,
     dark: Boolean,
     wide: Boolean,
@@ -886,57 +849,32 @@ internal fun PlaybackAppearancePage(vm: PlayerViewModel, ui: UiState, route: Str
                     selectedIndex = music.option("info", 1), onSelectedIndexChange = { music.setOption("info", it) })
                 MusicSwitch(music, "awake", "Giữ màn hình sáng khi mở trình phát nhạc")
             } }
-            SettingsRoute.APPEARANCE_COVER -> item { SettingsPreferenceGroup {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    MusicCover.entries.forEach { cover ->
-                        val song = music.current ?: music.songs.firstOrNull()
-                        val radius = if (cover == MusicCover.CIRCLE) 100.dp else 10.dp
-                        val selected = music.appearance.cover == cover
-                        val immersive = cover == MusicCover.IMMERSIVE
-                        val cs = MiuixTheme.colorScheme
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                            .clickable { music.updateAppearance(music.appearance.copy(cover = cover)) }
-                            .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(.8f).clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) cs.secondaryContainer else cs.surface),
-                                contentAlignment = Alignment.Center) {
-                                val size = if (immersive) Modifier.fillMaxSize().then(
-                                    ImmersiveFeather(0f, 0f, .14f, .14f).previewMask(1f))
-                                    else Modifier.fillMaxWidth(.74f).aspectRatio(1f)
-                                if (song != null) AlbumArt(song, size, radius)
-                                else Box(size.clip(RoundedCornerShape(radius)).background(cs.primary.copy(alpha = .12f)),
-                                    contentAlignment = Alignment.Center) { Icon(ReaderIcons.Music1, cover.label) }
-                            }
-                            Text(cover.label, color = if (selected) cs.primary else cs.onSurface,
-                                style = MiuixTheme.textStyles.footnote2)
-                        }
-                    }
-                }
-        val look = music.appearance
-        val immersive = look.cover == MusicCover.IMMERSIVE
-        ReaderDropdownPreference(title = "Kiểu bìa", items = MusicCover.entries.map { it.label },
-            selectedIndex = look.cover.ordinal,
-            onSelectedIndexChange = { music.updateAppearance(look.copy(cover = MusicCover.entries[it])) })
-        if (look.cover != MusicCover.CIRCLE) SwitchPreference(title = "Cho phép bìa chữ nhật",
-            checked = if (immersive) look.immersiveRectangular else look.rectangular,
-            onCheckedChange = { music.updateAppearance(if (immersive) look.copy(immersiveRectangular = it)
-                else look.copy(rectangular = it)) })
-        if (!immersive) {
-            val styles = PlayerBackdropStyle.entries
-            ReaderDropdownPreference(title = "Kiểu nền", items = styles.map { it.label },
-                selectedIndex = music.musicBackdropStyle.ordinal,
-                onSelectedIndexChange = { music.changeBackdrop(styles[it]) })
-        }
-        if (immersive || music.musicBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
-            val modes = DynamicFlowColorMode.entries
-            ReaderDropdownPreference(title = if (immersive) "Màu nền Immersive" else "Màu nền động",
-                items = modes.map { it.label }, selectedIndex = look.colorMode.ordinal,
-                onSelectedIndexChange = { music.updateAppearance(if (immersive) look.copy(immersive = modes[it])
-                    else look.copy(flow = modes[it])) })
-        }
-        if (!immersive) SwitchPreference(title = "Lật bìa khi đổi bài", checked = look.flip,
-            onCheckedChange = { music.updateAppearance(look.copy(flip = it)) })
-            } }
+            SettingsRoute.APPEARANCE_COVER -> {
+                item { PlaybackStylePreviews(music) }
+                item { SettingsPreferenceGroup {
+                    val look = music.appearance
+                    val immersive = look.cover == MusicCover.IMMERSIVE
+            if (look.cover != MusicCover.CIRCLE) SwitchPreference(title = "Cho phép bìa chữ nhật",
+                checked = if (immersive) look.immersiveRectangular else look.rectangular,
+                onCheckedChange = { music.updateAppearance(if (immersive) look.copy(immersiveRectangular = it)
+                    else look.copy(rectangular = it)) })
+            if (!immersive) {
+                val styles = PlayerBackdropStyle.entries
+                ReaderDropdownPreference(title = "Kiểu nền", items = styles.map { it.label },
+                    selectedIndex = music.musicBackdropStyle.ordinal,
+                    onSelectedIndexChange = { music.changeBackdrop(styles[it]) })
+            }
+            if (immersive || music.musicBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
+                val modes = DynamicFlowColorMode.entries
+                ReaderDropdownPreference(title = if (immersive) "Màu nền Immersive" else "Màu nền động",
+                    items = modes.map { it.label }, selectedIndex = look.colorMode.ordinal,
+                    onSelectedIndexChange = { music.updateAppearance(if (immersive) look.copy(immersive = modes[it])
+                        else look.copy(flow = modes[it])) })
+            }
+            if (!immersive) SwitchPreference(title = "Lật bìa khi đổi bài", checked = look.flip,
+                onCheckedChange = { music.updateAppearance(look.copy(flip = it)) })
+                } }
+            }
         }
     }
 }

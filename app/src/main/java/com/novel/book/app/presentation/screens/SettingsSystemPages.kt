@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -60,14 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.novel.book.app.presentation.motion.readerTabSwipe
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookMahoaCodec
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
@@ -90,7 +85,6 @@ import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
 import com.novel.book.app.presentation.components.ReaderSearchHeaderField
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
 import com.novel.book.app.presentation.components.searchHeaderPosition
-import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
 import com.novel.book.app.presentation.installNovelBookRepoItem
@@ -200,6 +194,8 @@ internal fun SettingsStoragePage(
     )
     var selectedBand by rememberSaveable { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var privacyOpen by remember { mutableStateOf(false) }
+    if (privacyOpen) BrowserPrivacyDialog(vm, { privacyOpen = false }) { message = it }
 
     SettingsStatusToastEffect(message = message, onShown = { message = null })
     LazyColumn(
@@ -283,11 +279,7 @@ internal fun SettingsStoragePage(
                         title = "Xoá dữ liệu trình duyệt",
                         summary = "Lịch sử, cookie và bộ nhớ đệm",
                         titleColor = BasicComponentDefaults.titleColor(color = colors.error),
-                        enabled = storage.browserDataBytes > 0L,
-                        onClick = {
-                            vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
-                            message = "Đã xoá dữ liệu trình duyệt"
-                        },
+                        onClick = { privacyOpen = true },
                     )
                 }
             }
@@ -364,6 +356,14 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
     var includeSettings by remember { mutableStateOf(true) }
     var restoreSheetOpen by remember { mutableStateOf(false) }
     var localMsg by remember { mutableStateOf<String?>(null) }
+    var deletingBackup by remember { mutableStateOf<com.novel.book.app.model.DriveBackupEntry?>(null) }
+    deletingBackup?.let { entry ->
+        com.novel.book.app.presentation.ReaderDeleteDialog("Xóa bản sao lưu?", entry.name, { deletingBackup = null }) {
+            deletingBackup = null
+            vm.deleteLocalBackup(entry.id)
+            localMsg = "Đã xóa bản sao lưu ${entry.name}"
+        }
+    }
     val backupScope = rememberCoroutineScope()
     val googleFlow = rememberGoogleAccountFlow(vm, ui) { msg -> localMsg = msg }
 
@@ -584,8 +584,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                                     },
                                     endActions = {
                                         IconButton(onClick = {
-                                            vm.deleteLocalBackup(entry.id)
-                                            localMsg = "Đã xoá bản sao lưu cục bộ"
+                                            deletingBackup = entry
                                         }) {
                                             Icon(ReaderIcons.Delete, "Xoá", tint = cs.onSurfaceVariantActions)
                                         }
@@ -597,6 +596,24 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BrowserPrivacyDialog(vm: PlayerViewModel, close: () -> Unit, report: (String) -> Unit) {
+    var history by remember { mutableStateOf(false) }
+    var cookies by remember { mutableStateOf(false) }
+    var cache by remember { mutableStateOf(true) }
+    com.novel.book.app.presentation.ReaderDeleteDialog("Xóa dữ liệu trình duyệt?",
+        if (cookies) "Xóa cookie sẽ đăng xuất bạn khỏi các trang web." else "Chỉ các mục được chọn sẽ bị xóa.",
+        close, enabled = history || cookies || cache, options = {
+            BackupCheckboxRow("Lịch sử duyệt web", history) { history = it }
+            BackupCheckboxRow("Cookie và phiên đăng nhập", cookies) { cookies = it }
+            BackupCheckboxRow("Bộ nhớ đệm WebView", cache) { cache = it }
+        }) {
+        vm.clearBrowserPrivacyData(history, cookies, cache)
+        close()
+        report("Đã xóa dữ liệu duyệt web đã chọn")
     }
 }
 
@@ -775,7 +792,9 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
-    if (activeSheet != null) {
+    if (activeSheet == "clear_privacy") {
+        BrowserPrivacyDialog(vm, { activeSheet = null }) { privacyMsg = it }
+    } else if (activeSheet != null) {
         ReaderBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
@@ -785,7 +804,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 "zoom" -> "Kích thước chữ trình duyệt"
                 "filters" -> "Bộ lọc quảng cáo"
                 "permissions" -> "Quyền trang web"
-                "clear_privacy" -> "Xoá dữ liệu duyệt web"
                 "dns" -> "DNS tích hợp"
                 else -> null
             },
@@ -896,26 +914,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                                 onCheckedChange = { vm.setBrowserPermissions(allowPopups = it) },
                                 shape = RectangleShape,
                             )
-                        }
-                    }
-                    "clear_privacy" -> {
-                        var clrHistory by remember { mutableStateOf(true) }
-                        var clrCookies by remember { mutableStateOf(true) }
-                        var clrCache by remember { mutableStateOf(true) }
-                        BackupCheckboxRow("Lịch sử duyệt web", clrHistory) { clrHistory = it }
-                        BackupCheckboxRow("Cookie & phiên đăng nhập", clrCookies) { clrCookies = it }
-                        BackupCheckboxRow("Bộ nhớ đệm WebView", clrCache) { clrCache = it }
-                        Button(
-                            onClick = {
-                                vm.clearBrowserPrivacyData(clrHistory, clrCookies, clrCache)
-                                activeSheet = null
-                                privacyMsg = "Đã xoá dữ liệu duyệt web đã chọn"
-                            },
-                            enabled = clrHistory || clrCookies || clrCache,
-                            colors = readerModalButtonColors(GlassDialogButtonRole.Destructive),
-                            modifier = Modifier.fillMaxWidth().height(46.dp),
-                        ) {
-                            Text("Xoá dữ liệu đã chọn")
                         }
                     }
                     "dns" -> {

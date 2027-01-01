@@ -617,12 +617,9 @@ private fun VideoContent(
                         },
                     )
                     if (confirming && selected != null) {
-                        ReaderDialog(show = true, title = "Bỏ lưu phim?", onDismissRequest = { confirming = false },
-                            summary = "Bỏ \"${item.title.name}\" khỏi Đã lưu? Lịch sử xem vẫn được giữ.") {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ReaderTextButton("Hủy", { confirming = false }, Modifier.weight(1f))
-                                ReaderTextButton("Bỏ lưu", { vm.removeSaved(item.key) }, Modifier.weight(1f))
-                            }
+                        com.novel.book.app.presentation.ReaderDeleteDialog("Bỏ lưu phim?", "Bỏ “${item.title.name}” khỏi Đã lưu? Lịch sử xem vẫn được giữ.", { confirming = false }) {
+                            confirming = false
+                            vm.removeSaved(item.key)
                         }
                     }
                 }
@@ -812,7 +809,7 @@ internal fun VideoEpisodePicker(state: VideoState, show: Boolean, dismiss: () ->
     }
     val visible = remember(rows, filter, query) { filterEpisodes(rows, filter, query) }
     ReaderBottomSheet(
-        show = true, title = "Danh sách tập", onDismissRequest = dismiss,
+        progressiveHeader = false, show = true, title = "Danh sách tập", onDismissRequest = dismiss,
         sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
         insideMargin = DpSize(0.dp, 8.dp), defaultWindowInsetsPadding = false,
     ) {

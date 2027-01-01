@@ -3,11 +3,7 @@ package com.novel.book.app.presentation.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,17 +23,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.ComicReadingMode
 import com.novel.book.app.presentation.PlayerViewModel
-import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
-import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.components.ReaderSearchField
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -45,17 +36,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
-import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Surface
 import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.novel.book.app.presentation.components.readerModalButtonColors
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 internal data class QuickStartRestoreActions(
     val busy: Boolean,
@@ -215,135 +202,6 @@ private fun QuickStartSamplePage(page: Int) {
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("Trang ${page + 1}", style = MiuixTheme.textStyles.title3)
-        }
-    }
-}
-
-@Composable
-internal fun QuickStartPractice(ui: UiState, onOpenCatalog: () -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var source by rememberSaveable { mutableStateOf<String?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var searched by rememberSaveable { mutableStateOf(false) }
-    var pasteOpen by rememberSaveable { mutableStateOf(false) }
-    var pasted by rememberSaveable { mutableStateOf(false) }
-    var saved by rememberSaveable { mutableStateOf(false) }
-    var libraryOpen by rememberSaveable { mutableStateOf(false) }
-    val colors = MiuixTheme.colorScheme
-
-    ReaderFilterTabs(
-        tabs = listOf("Tìm kiếm", "Liên kết", "Thư viện"),
-        selectedTabIndex = tab,
-        onTabSelected = { tab = it },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    QuickStartCard {
-        when (tab) {
-            0 -> {
-                val sources = ui.webSearchSources.distinct()
-                if (sources.isNotEmpty()) {
-                    SearchSourcePreference(
-                        sources = sources,
-                        ui = ui.copy(selectedWebSearchSource = source ?: ui.selectedWebSearchSource),
-                        onSelect = { source = it; searched = false },
-                        onOpenExtensions = onOpenCatalog,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ReaderSearchField(
-                        query = query,
-                        onQueryChange = { query = it; searched = false },
-                        label = "Tên truyện, tác giả hoặc liên kết",
-                        modifier = Modifier.weight(1f),
-                        onSearch = { searched = true },
-                    )
-                    ReaderGlassHeaderButton(onClick = { searched = true }) {
-                        Icon(ReaderIcons.Search, "Tìm kiếm", Modifier.size(22.dp))
-                    }
-                }
-                BasicComponent(summary = if (searched) {
-                    "Kết quả sẽ hiện bên dưới. Chạm vào bìa để xem chi tiết truyện."
-                } else "Thử đổi nguồn hoặc nhập tên truyện rồi bấm Tìm kiếm.")
-            }
-            1 -> {
-                BasicComponent(
-                    title = "Trang chủ",
-                    summary = if (pasted) "Trong app, bấm Phân tích để mở truyện từ URL đã dán."
-                    else "Chạm biểu tượng liên kết ở đầu Trang chủ.",
-                    endActions = {
-                        ReaderGlassHeaderButton(onClick = { pasteOpen = true }) {
-                            Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
-                        }
-                    },
-                )
-            }
-            else -> {
-                BasicComponent(
-                    title = "Chi tiết truyện",
-                    summary = "Bấm Lưu để thêm truyện vào Thư viện.",
-                    endActions = {
-                        DetailAction(
-                            label = if (saved) "Đã lưu" else "Lưu",
-                            icon = if (saved) ReaderIcons.Ok else ReaderIcons.AddBookmark,
-                            onClick = { saved = !saved },
-                        )
-                    },
-                )
-                ArrowPreference(
-                    title = "Thư viện",
-                    summary = if (libraryOpen && saved) "Truyện mẫu đã được lưu trong bản xem thử."
-                    else if (libraryOpen) "Bấm Lưu ở Chi tiết truyện để thêm vào đây."
-                    else "Mở danh sách truyện đã lưu.",
-                    startAction = { Icon(ReaderIcons.Book, null, tint = colors.primary) },
-                    onClick = { libraryOpen = !libraryOpen },
-                )
-                BasicComponent(
-                    title = "Đọc và nghe tiếp",
-                    summary = "Ở Trang chủ, mục này đưa bạn về chương đang đọc hoặc nghe dở.",
-                )
-            }
-        }
-    }
-    ReaderDialog(
-        show = pasteOpen,
-        title = "Mở truyện từ liên kết",
-        onDismissRequest = { pasteOpen = false },
-    ) {
-        var demoLink by rememberSaveable { mutableStateOf("") }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ReaderSearchField(
-                query = demoLink,
-                onQueryChange = { demoLink = it },
-                label = "Liên kết truyện",
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                Button(
-                    colors = readerModalButtonColors(),
-                    onClick = { demoLink = "https://example.org/truyen-mau" },
-                    modifier = Modifier.weight(1f),
-                    insideMargin = buttonPadding,
-                ) {
-                    Text("Dán liên kết mẫu", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Button(
-                    onClick = {
-                        pasted = true
-                        pasteOpen = false
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = demoLink.isNotBlank(),
-                    insideMargin = buttonPadding,
-                    colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
-                ) {
-                    Text("Phân tích", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
         }
     }
 }

@@ -522,6 +522,15 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         )
 
         if (historyOpen) {
+            var confirmHistory by remember { mutableStateOf(false) }
+            if (confirmHistory) com.novel.book.app.presentation.ReaderDeleteDialog(
+                "Xóa lịch sử duyệt web?", "Xóa toàn bộ lịch sử duyệt web trên thiết bị. Cookie và bộ nhớ đệm vẫn được giữ.",
+                { confirmHistory = false },
+            ) {
+                confirmHistory = false
+                haptics.snap()
+                BrowserHistoryManager.clear(this@SourceBrowserActivity)
+            }
             HistorySheet(
                 historyEntries = history,
                 onDismiss = { historyOpen = false },
@@ -534,10 +543,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     haptics.tick()
                     BrowserHistoryManager.remove(this@SourceBrowserActivity, entry)
                 },
-                onClear = {
-                    haptics.snap()
-                    BrowserHistoryManager.clear(this@SourceBrowserActivity)
-                },
+                onClear = { confirmHistory = true },
             )
         }
 

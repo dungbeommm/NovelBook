@@ -282,36 +282,41 @@ internal fun ReaderNavigation(
         onPauseOrDispose {}
     }
     val audioStory = ui.activeStory?.takeIf { !it.isComic && !ui.isTextReader && ui.comicImages.isEmpty() }
-    val artwork = rememberPlayerBackdropArtwork(audioStory, ui.isPlayerOpen && audioStory != null)
+    val artwork = rememberPlayerBackdropArtwork(audioStory, audioStory != null)
     val canShowMusic = !videoExpanded && !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
         ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
     val song = vm.music.current
     val musicOpen = canShowMusic && vm.music.expanded && song != null
-    val musicArtwork = rememberMusicArtwork(song, musicOpen)
+    val musicArtwork = rememberMusicArtwork(song, song != null)
     val appDark = LocalUiStyleConfig.current.isDark
-    val flowMode = if (musicOpen) vm.music.appearance.colorMode else ui.dynamicFlowColorMode
-    val audioBackdropStyle = when {
-        !musicOpen -> ui.playerBackdropStyle
-        vm.music.appearance.cover == MusicCover.IMMERSIVE -> PlayerBackdropStyle.DYNAMIC_FLOW
-        else -> vm.music.musicBackdropStyle
+    val systemDark = rememberSystemNightMode()
+    val musicStyle = if (vm.music.appearance.cover == MusicCover.IMMERSIVE)
+        PlayerBackdropStyle.DYNAMIC_FLOW else vm.music.musicBackdropStyle
+    // Each panel outlives its "open" flag during a drag or spring settlement.
+    val audioDark = when {
+        audioStory == null -> null
+        ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> true
+        ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW -> ui.dynamicFlowColorMode.isDark(
+            systemDark, appDark, if (ui.dynamicFlowColorMode == DynamicFlowColorMode.ADAPTIVE)
+                remember(artwork) { artwork?.isDarkFlowArtwork() } else null)
+        else -> null
     }
-    val flowArtwork = if (musicOpen) musicArtwork?.bitmap else artwork
-    val hasAudioBackdrop = musicOpen || audioStory != null
-    val flowDark = if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
-        val artworkDark = if (flowMode == DynamicFlowColorMode.ADAPTIVE) {
-            if (musicOpen) rememberMusicArtworkDark(flowArtwork, vm.music.appearance)
-            else remember(flowArtwork) { flowArtwork?.isDarkFlowArtwork() }
-        } else null
-        val systemDark = if (flowMode == DynamicFlowColorMode.SYSTEM) {
-            rememberSystemNightMode()
-        } else appDark
-        flowMode.isDark(systemDark, appDark, artworkDark)
-    } else if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
+    val musicMode = vm.music.appearance.colorMode
+    val musicDark = when {
+        song == null -> null
+        musicStyle == PlayerBackdropStyle.BLURRED -> true
+        musicStyle == PlayerBackdropStyle.DYNAMIC_FLOW -> musicMode.isDark(
+            systemDark, appDark, if (musicMode == DynamicFlowColorMode.ADAPTIVE)
+                rememberMusicArtworkDark(musicArtwork?.bitmap, vm.music.appearance) else null)
+        else -> null
+    }
     val fullPlayerVisible = ui.isPlayerOpen && ui.standaloneSettingsRoute == null
+    val audioSheetDark = if (ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED) false else audioDark
+    val musicSheetDark = if (musicStyle == PlayerBackdropStyle.BLURRED) false else musicDark
     val playerSheetDark = when {
-        !fullPlayerVisible && !musicOpen -> null
-        hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.BLURRED -> false
-        else -> flowDark
+        musicOpen -> musicSheetDark
+        fullPlayerVisible -> audioSheetDark
+        else -> null
     }
     val videoDark = when {
         !videoStageVisible || !ui.videoUnlocked -> null
@@ -327,7 +332,7 @@ internal fun ReaderNavigation(
         else -> null
     }
     val barsDark = if (videoExpanded && ui.videoUnlocked) videoDark ?: appDark
-        else flowDark.takeIf { fullPlayerVisible || musicOpen } ?: appDark
+        else if (musicOpen) musicDark ?: appDark else audioDark.takeIf { fullPlayerVisible } ?: appDark
     LaunchedEffect(barsDark) {
         onSystemBarsDarkChange(barsDark)
     }
@@ -350,12 +355,12 @@ internal fun ReaderNavigation(
                         vm.readerNotices.collect { (message, isError) -> showMessage(message, isError) }
                     }
                 }
-                ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark,
+                ReaderNavigationContent(vm, ui, settingsNavigator, artwork, audioDark, audioSheetDark.takeIf { fullPlayerVisible },
                     videoBrowser, videoPlayback, videoExpanded, videoPip, videoFull,
                     videoArtwork, videoDark, supportsVideoPip, onVideoFullscreen, onVideoRotate, onVideoPip, videoReveal)
                 if (canShowMusic) {
                     SettingsUpdateNotice(updates)
-                    MusicPlayer(vm.music, ui, musicArtwork, flowDark, playerSheetDark)
+                    MusicPlayer(vm.music, ui, musicArtwork, musicDark, musicSheetDark)
                     vm.music.actionSong?.let { selected ->
                         PlayerFlowTheme(ui.colorMode, playerSheetDark) {
                             MusicTrackActions(vm.music, selected) { category, group ->
@@ -887,19 +892,18 @@ private fun ReaderNavigationContent(
             }
 
             CompositionLocalProvider(LocalReaderWallpaper provides null) {
-                PlayerFlowTheme(ui.colorMode, flowDark) {
-                    ReaderPlayerLayer(
-                        vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
-                        artwork = artwork,
-                        selectedSentenceIndex = playerSentenceSelection,
-                        onSelectSentence = { playerSentenceSelection = it },
-                        backProgress = {
-                            if (previewLayer == BackPreviewTarget.PLAYER) {
-                                playerBackTravel(localPreviewProgress ?: backPreview.value)
-                            } else null
-                        },
-                    )
-                }
+                ReaderPlayerLayer(
+                    vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
+                    flowDark = flowDark,
+                    artwork = artwork,
+                    selectedSentenceIndex = playerSentenceSelection,
+                    onSelectSentence = { playerSentenceSelection = it },
+                    backProgress = {
+                        if (previewLayer == BackPreviewTarget.PLAYER) {
+                            playerBackTravel(localPreviewProgress ?: backPreview.value)
+                        } else null
+                    },
+                )
             }
 
             AnimatedVisibility(
@@ -1385,6 +1389,7 @@ private fun ReaderPlayerLayer(
     ui: UiState,
     reveal: PlayerRevealState,
     swipeBack: Modifier,
+    flowDark: Boolean?,
     artwork: Bitmap?,
     selectedSentenceIndex: Int?,
     onSelectSentence: (Int?) -> Unit,
@@ -1404,100 +1409,108 @@ private fun ReaderPlayerLayer(
     val readProgress = panel.progress
     val layerVisible = panel.visible
     val morphing = panel.morphing
-    Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
-        if (layerVisible && story != null) {
-            val panelModifier = Modifier.graphicsLayer {
-                playerPanelMotion(frame, host, readProgress(), travel)
-            }
-
-            val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
-            val lyrics = ui.isKaraoke
-            val hasHeroOverlay = morphing && !isReader && !(widePlayer && lyrics) &&
-                reveal.dockCover?.let { dock?.contains(it.center) == true } == true
-            val hasLabelsOverlay = morphing && !isReader &&
-                reveal.dockLabels?.let { dock?.contains(it.center) == true } == true
-            val vinyl = !isReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
-            val fullCoverAlpha = if (hasHeroOverlay) 0f else 1f
-            val fullLabelAlpha = if (hasLabelsOverlay) 0f else 1f
-            // The karaoke action capsule samples the actual player background,
-            // not the wallpaper capture of the page underneath this player layer.
-            val capturePlayerBackdrop = open && lyrics && !isReader &&
-                selectedSentenceIndex?.let { it in ui.sentences.indices } == true &&
-                ui.sheet == null && ui.standaloneSettingsRoute == null &&
-                useGlassCards() && isRuntimeShaderSupported()
-            val playerActionBackdrop = if (capturePlayerBackdrop) {
-                rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
-            } else null
-
-            Box(
-                Modifier.fillMaxSize()
-                    .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
-                    .then(if (ui.isTextReader && ui.textSettings.paged) Modifier else swipeBack)
-                    .then(panelModifier),
-            ) {
-                if (isReader) {
-                    val colors = rememberPlayerBackdropColors(story)
-                    val backdrop = remember(colors) { Brush.verticalGradient(colors) }
-                    Box(Modifier.matchParentSize().background(backdrop))
-                } else {
-                    PlayerBackdrop(
-                        artwork = artwork,
-                        style = ui.playerBackdropStyle,
-                        animate = ui.smoothAnimations,
-                        flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
-                        modifier = Modifier.matchParentSize().then(
-                            if (playerActionBackdrop != null) Modifier.layerBackdrop(playerActionBackdrop) else Modifier,
-                        ),
-                    )
+    val panelDark = if (layerVisible) panel.stableDark(flowDark, reveal, open) else flowDark
+    PlayerFlowTheme(ui.colorMode, panelDark) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
+            if (layerVisible && story != null) {
+                val panelModifier = Modifier.graphicsLayer {
+                    playerPanelMotion(frame, host, readProgress(), travel)
                 }
+
+                val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
+                val lyrics = ui.isKaraoke
+                val hasHeroOverlay = morphing && !isReader && !(widePlayer && lyrics) &&
+                    reveal.dockCover?.let { dock?.contains(it.center) == true } == true
+                val hasLabelsOverlay = morphing && !isReader &&
+                    reveal.dockLabels?.let { dock?.contains(it.center) == true } == true
+                val vinyl = !isReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
+                val fullCoverAlpha = if (hasHeroOverlay) 0f else 1f
+                val fullLabelAlpha = if (hasLabelsOverlay) 0f else 1f
+                // The karaoke action capsule samples the actual player background,
+                // not the wallpaper capture of the page underneath this player layer.
+                val capturePlayerBackdrop = open && lyrics && !isReader &&
+                    selectedSentenceIndex?.let { it in ui.sentences.indices } == true &&
+                    ui.sheet == null && ui.standaloneSettingsRoute == null &&
+                    useGlassCards() && isRuntimeShaderSupported()
+                val playerActionBackdrop = if (capturePlayerBackdrop) {
+                    rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+                } else null
+
                 Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        val p = readProgress().coerceIn(0f, 1f)
-                        alpha = if (frame != null && host != null && p < 0.999f) {
-                            ((p - 0.18f) / 0.64f).coerceIn(0f, 1f)
-                        } else {
-                            1f
-                        }
-                    },
+                    Modifier.fillMaxSize()
+                        .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
+                        .then(if (ui.isTextReader && ui.textSettings.paged) Modifier else swipeBack)
+                        .then(panelModifier),
                 ) {
-                    if (ui.isTextReader && !story.isComic) {
-                        TextReaderScreen(vm, ui)
-                    } else if (isReader) {
-                        ComicReaderScreen(vm, ui)
+                    if (isReader) {
+                        val colors = rememberPlayerBackdropColors(story)
+                        val backdrop = remember(colors) { Brush.verticalGradient(colors) }
+                        Box(Modifier.matchParentSize().background(backdrop))
                     } else {
-                        PlayerScreen(
-                            vm,
-                            ui,
-                            Modifier.onGloballyPositioned { fullCover = it.readerBounds() }
-                                .graphicsLayer { alpha = fullCoverAlpha },
-                            Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
-                                .graphicsLayer { alpha = fullLabelAlpha },
-                            Modifier.graphicsLayer { alpha = fullCoverAlpha },
-                            animateVinyl = open && !hasHeroOverlay && ui.standaloneSettingsRoute == null,
-                            selectedSentenceIndex = selectedSentenceIndex,
-                            onSelectSentence = onSelectSentence,
-                            actionBarBackdrop = playerActionBackdrop,
+                        PlayerBackdrop(
+                            artwork = artwork,
+                            style = ui.playerBackdropStyle,
+                            animate = ui.smoothAnimations,
+                            flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
+                            modifier = Modifier.matchParentSize().then(
+                                if (playerActionBackdrop != null) Modifier.layerBackdrop(playerActionBackdrop) else Modifier,
+                            ),
                         )
                     }
-                }
-                if ((hasHeroOverlay || hasLabelsOverlay) && host != null) {
-                    PlayerMorphOverlay(
-                        story = story,
-                        chapterTitle = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                        host = host,
-                        dockCover = if (hasHeroOverlay) reveal.dockCover else null,
-                        fullCover = fullCover,
-                        dockLabels = if (hasLabelsOverlay) reveal.dockLabels else null,
-                        fullLabels = fullLabels,
-                        lyrics = lyrics,
-                        vinyl = vinyl,
-                        readProgress = readProgress,
-                    )
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val p = readProgress().coerceIn(0f, 1f)
+                            alpha = if (frame != null && host != null && p < 0.999f) {
+                                ((p - 0.18f) / 0.64f).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                        },
+                    ) {
+                        if (ui.isTextReader && !story.isComic) {
+                            TextReaderScreen(vm, ui)
+                        } else if (isReader) {
+                            ComicReaderScreen(vm, ui)
+                        } else {
+                            PlayerScreen(
+                                vm,
+                                ui,
+                                Modifier.onGloballyPositioned { fullCover = it.readerBounds() }
+                                    .graphicsLayer { alpha = fullCoverAlpha },
+                                Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
+                                    .graphicsLayer { alpha = fullLabelAlpha },
+                                Modifier.graphicsLayer { alpha = fullCoverAlpha },
+                                animateVinyl = open && !hasHeroOverlay && ui.standaloneSettingsRoute == null,
+                                selectedSentenceIndex = selectedSentenceIndex,
+                                onSelectSentence = onSelectSentence,
+                                actionBarBackdrop = playerActionBackdrop,
+                            )
+                        }
+                    }
+                    if ((hasHeroOverlay || hasLabelsOverlay) && host != null) {
+                        PlayerMorphOverlay(
+                            story = story,
+                            chapterTitle = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                            host = host,
+                            dockCover = if (hasHeroOverlay) reveal.dockCover else null,
+                            fullCover = fullCover,
+                            dockLabels = if (hasLabelsOverlay) reveal.dockLabels else null,
+                            fullLabels = fullLabels,
+                            lyrics = lyrics,
+                            vinyl = vinyl,
+                            readProgress = readProgress,
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+// Keep the chosen palette while dragging, reversing or settling to the dock.
+@Composable
+internal fun PlayerPanelState.stableDark(dark: Boolean?, reveal: PlayerRevealState, open: Boolean): Boolean? =
+    if (morphing || reveal.dragging || reveal.released || !open) remember { dark } else dark
 
 @Composable
 internal fun PlayerMorphOverlay(

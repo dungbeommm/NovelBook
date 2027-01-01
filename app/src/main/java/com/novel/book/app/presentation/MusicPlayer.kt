@@ -104,12 +104,13 @@ internal fun MusicPlayer(music: LocalMusic, ui: UiState, loaded: LoadedMusicArt?
     Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
         if (!panel.visible) return@Box
         CompositionLocalProvider(LocalPlayerReveal provides reveal) {
-            PlayerFlowTheme(ui.colorMode, dark) {
+            val panelDark = panel.stableDark(dark, reveal, music.expanded)
+            PlayerFlowTheme(ui.colorMode, panelDark) {
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     playerPanelMotion(panel.frame, host, panel.progress(), panel.travel)
                 }) {
                     Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
-                    MusicContent(song, music, ui, panel, host, loaded, dark ?: true)
+                    MusicContent(song, music, ui, panel, host, loaded, panelDark ?: true)
                 }
             }
         }
@@ -521,7 +522,7 @@ private fun MusicSeek(music: LocalMusic, song: Song, smooth: Boolean) {
         onSeek = { position = (it * duration).toLong(); music.seek(position); drag = null })
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
         Text(musicTime((value*duration).toLong()),style=MiuixTheme.textStyles.footnote2)
-        MusicProgressLabel(music, song, Modifier.weight(1f).padding(horizontal = 6.dp))
+        ProgressInfoLabel(music, song, Modifier.weight(1f).padding(horizontal = 6.dp))
         Text(musicTime(duration), style = MiuixTheme.textStyles.footnote2)
     }
 }

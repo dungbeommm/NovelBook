@@ -673,7 +673,7 @@ private fun ResumeBanner(
                     else launch.storyReady = loaded && caption > 0
                 }
                 Box(Modifier.weight(if (twoCovers) 1f else .42f).fillMaxHeight()
-                    .clip(shape).readerPressClick { open(first) }) {
+                    .readerPressClick { open(first) }.clip(shape)) {
                     GradientCoverArtwork(coverClearFraction(bannerPx, caption)) { modifier ->
                         CoverArt(first, modifier = modifier, corner = 0.dp, sizeHintPx = 560, onArtwork = { loaded = true })
                     }
@@ -686,7 +686,7 @@ private fun ResumeBanner(
                     var art by remember(story.id, story.coverUrl) {
                         mutableStateOf(if (story.coverUrl.isNullOrBlank()) BannerArtwork(null) else null)
                     }
-                    Box(Modifier.fillMaxWidth().weight(.65f).clip(shape).readerPressClick { open(story) }) {
+                    Box(Modifier.fillMaxWidth().weight(.65f).readerPressClick { open(story) }.clip(shape)) {
                         PlayerBackdrop("story:${story.id}", story.coverUrl, art,
                             render, ui.smoothAnimations && !launching, Modifier.matchParentSize(), launch) { launch.storyReady = it }
                         BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.CenterStart) {
@@ -701,8 +701,7 @@ private fun ResumeBanner(
                 }
                 if (song != null) {
                     var art by remember(song.id, song.artwork) { mutableStateOf<BannerArtwork?>(null) }
-                    BoxWithConstraints(Modifier.weight(.35f).fillMaxWidth().clip(shape)
-                        .readerPressClick(onClickLabel = "Phát nhạc") { vm.music.playRecent(song) }) {
+                    BoxWithConstraints(Modifier.weight(.35f).fillMaxWidth().readerPressClick(onClickLabel = "Phát nhạc") { vm.music.playRecent(song) }.clip(shape)) {
                         PlayerBackdrop("music:${song.id}", song.artwork, art,
                             render, ui.smoothAnimations && !launching, Modifier.matchParentSize(), launch) { launch.musicReady = it }
                         val stacked = layout == BannerLayout.PAIR
@@ -834,8 +833,7 @@ private fun HomeRecommendations(
                         var caption by remember { mutableIntStateOf(0) }
                         val heightPx = with(androidx.compose.ui.platform.LocalDensity.current) { cardSize.height.roundToPx() }
                         Box(Modifier.size(cardSize)
-                            .clip(RoundedCornerShape(18.dp))
-                            .readerPressClick(onClick = { onOpen(book, shelf.source) })) {
+                            .readerPressClick(onClick = { onOpen(book, shelf.source) }).clip(RoundedCornerShape(18.dp))) {
                             GradientCoverArtwork(clearUntil = minOf(.63f, coverClearFraction(heightPx, caption))) { modifier ->
                                 CoverArt(
                                     colorHex = coverColor, imageUrl = book.cover, bookUrl = book.link,

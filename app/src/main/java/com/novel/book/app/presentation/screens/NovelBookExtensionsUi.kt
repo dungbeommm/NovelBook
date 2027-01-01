@@ -572,6 +572,13 @@ internal fun NovelBookCatalogPage(
     }
     val activeRepo = orderedRepos.firstOrNull { it.url == novelbook.catalogRepoUrl }
         ?: orderedRepos.firstOrNull()
+    var removingRepo by remember { mutableStateOf<NovelBookRepo?>(null) }
+    removingRepo?.let { repo ->
+        com.novel.book.app.presentation.ReaderDeleteDialog("Xóa kho tiện ích?", "${displayRepoName(repo)}\n${repo.url}", { removingRepo = null }) {
+            removingRepo = null
+            vm.removeNovelBookRepo(repo.url)
+        }
+    }
     var selectedTab by rememberSaveable(activeRepo?.url) { mutableStateOf(CatalogFilterTab.ALL) }
     val rawItems = remember(activeRepo?.url, novelbook.repoItems, ui.videoUnlocked) {
         activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty().filter {
@@ -895,7 +902,7 @@ internal fun NovelBookCatalogPage(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { vm.removeNovelBookRepo(activeRepo.url) },
+                                    onClick = { removingRepo = activeRepo },
                                         enabled = !repoBusy && !bulkRunning,
                                         modifier = Modifier.size(34.dp),
                                     ) {
@@ -1428,32 +1435,10 @@ private fun NovelBookInstalledExtensionCard(
     }
 
     if (confirmDelete) {
-        ReaderDialog(
-            show = true,
-            title = "Xoá extension?",
-            onDismissRequest = { confirmDelete = false },
-        ) {
-            Text("Gỡ bỏ \"${ext.metadata.name}\" và dữ liệu lưu trữ riêng của extension này?")
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                TextButton(
-                        colors = readerModalTextButtonColors(),
-                        text = "Huỷ",
-                        onClick = { confirmDelete = false },
-                    )
-                TextButton(
-                        text = "Xoá",
-                        onClick = {
-                            confirmDelete = false
-                            onDelete()
-                        },
-                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
-                    )
+            com.novel.book.app.presentation.ReaderDeleteDialog("Xóa tiện ích?", "Gỡ “${ext.metadata.name}” và dữ liệu lưu trữ riêng của tiện ích này?", { confirmDelete = false }) {
+                confirmDelete = false
+                onDelete()
             }
-        }
     }
 }
 
@@ -1680,7 +1665,7 @@ private fun NovelBookRepoCatalogItemRow(
                 }
                 Button(
                     onClick = onInstall,
-                    colors = readerModalButtonColors(GlassDialogButtonRole.Destructive),
+                    colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                     modifier = Modifier.height(34.dp),
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {

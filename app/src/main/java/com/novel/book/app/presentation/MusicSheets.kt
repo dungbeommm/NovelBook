@@ -146,12 +146,9 @@ internal fun MusicQueueSheet(music: LocalMusic) {
         ReaderBottomSheet(show = true, onDismissRequest = close, insideMargin = DpSize.Zero,
             defaultWindowInsetsPadding = false) { Column { header(); content(PaddingValues(0.dp)) } }
     }
-    if (confirm) ReaderDialog(true, "Xóa hàng đợi?", { confirm = false },
-        summary = "Nhạc sẽ dừng. Các tệp vẫn còn trên thiết bị.") {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ReaderTextButton("Hủy", { confirm = false }, Modifier.weight(1f))
-            ReaderTextButton("Xóa hàng đợi", { confirm = false; music.clearQueue() }, Modifier.weight(1f))
-        }
+    if (confirm) ReaderDeleteDialog("Xóa hàng đợi?", "Nhạc sẽ dừng. Các tệp vẫn còn trên thiết bị.", { confirm = false }) {
+        confirm = false
+        music.clearQueue()
     }
 }
 
@@ -204,10 +201,10 @@ internal fun MusicSheets(
                             SwitchPreference(title = "Căn giữa lời bài hát", checked = music.lyricAlign == 2,
                                 onCheckedChange = { music.changeLyricStyle(align = if (it) 2 else 0) })
                             PreciseSliderPreference(title = "Cỡ chữ", value = music.lyricSize.toFloat(), defaultValue = 24f,
-                                valueRange = 16f..48f, steps = 31, inputUnit = "sp", valueText = { "${it.roundToInt()} sp" },
+                                valueRange = 16f..48f, showKeyPoints = true, keyPoints = listOf(24f), steps = 31, inputUnit = "sp", valueText = { "${it.roundToInt()} sp" },
                                 onValueChange = { music.resizeLyrics(it.roundToInt()) })
                             PreciseSliderPreference(title = "Độ đậm chữ", value = music.lyricWeight.toFloat(), defaultValue = 400f,
-                                valueRange = 100f..900f, steps = 7, inputUnit = "", valueText = { it.roundToInt().toString() },
+                                valueRange = 100f..900f, showKeyPoints = true, keyPoints = listOf(400f), steps = 7, inputUnit = "", valueText = { it.roundToInt().toString() },
                                 onValueChange = { music.lyricOptions(weight = (it / 100).roundToInt() * 100) })
                             SwitchPreference(title = "Làm mờ lời bài hát", checked = music.lyricBlur,
                                 onCheckedChange = { music.changeLyricStyle(blur = it) })

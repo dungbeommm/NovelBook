@@ -259,6 +259,7 @@ internal fun GlassReaderDialog(
 @RequiresApi(33)
 internal fun GlassReaderBottomSheet(
     scrollBody: Boolean,
+    progressiveHeader: Boolean,
     show: Boolean,
     onDismissRequest: () -> Unit,
     title: String? = null,
@@ -274,7 +275,7 @@ internal fun GlassReaderBottomSheet(
     val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current
     val scroll = androidx.compose.foundation.rememberScrollState()
     GlassBottomSheet(
-        progressiveBlur = true,
+        progressiveBlur = progressiveHeader,
         scrollOffset = if (scrollBody) ({ scroll.value.toFloat() }) else null,
         show = show,
         enableNestedScroll = enableNestedScroll,

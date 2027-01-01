@@ -587,7 +587,7 @@ private val qualityCache by lazy { android.util.LruCache<Song, String>(512) }
 private val qualityIo by lazy { Dispatchers.IO.limitedParallelism(2) }
 
 @Composable
-internal fun MusicQualityBadge(song: Song) {
+internal fun musicQualityLabel(song: Song): String? {
     val context = LocalContext.current
     val base = remember(song) { musicQuality(song.filename, song.bitrate, mime = song.mime) }
     val label by key(song) { produceState(qualityCache.get(song) ?: base, song) {
@@ -610,15 +610,27 @@ internal fun MusicQualityBadge(song: Song) {
             qualityCache.put(song, value.orEmpty())
         }
     } }
+    return label
+}
+
+@Composable
+internal fun musicQualityColors(label: String): Pair<Color, Color>? {
     val dark = MiuixTheme.colorScheme.surface.luminance() < .5f
     val (ink, fill) = when (label) {
         "RAW" -> if (dark) 0xFFFF858D to 0xFF43191D else 0xFFE24D4D to 0xFFFFD6DA
         "Hi-Res" -> if (dark) 0xFFE8C34A to 0xFF3A3010 else 0xFFB88600 to 0xFFFFE1A8
         "SQ" -> if (dark) 0xFFC294F4 to 0xFF30203F else 0xFF8A5ED3 to 0xFFE3D6FB
         "HQ" -> if (dark) 0xFF79B8FF to 0xFF102A43 else 0xFF3A7DDE to 0xFFD2E4FF
-        else -> return
+        else -> return null
     }
-    Text(label.orEmpty(), Modifier.background(Color(fill), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-        color = Color(ink), fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1)
+    return Color(ink) to Color(fill)
+}
+
+@Composable
+internal fun MusicQualityBadge(song: Song) {
+    val label = musicQualityLabel(song) ?: return
+    val (ink, fill) = musicQualityColors(label) ?: return
+    Text(label, Modifier.background(fill, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        color = ink, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1)
     Spacer(Modifier.width(5.dp))
 }

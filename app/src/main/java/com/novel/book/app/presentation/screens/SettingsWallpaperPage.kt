@@ -187,23 +187,12 @@ internal fun SettingsWallpaperPage() {
         )
     }
     if (confirmRemove) {
-        ReaderDialog(
-            show = true,
-            title = "Xóa ảnh nền?",
-            summary = "Ảnh gốc trên máy vẫn được giữ.",
-            onDismissRequest = { confirmRemove = false },
-        ) {
-            TextButton(
-                colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
-                text = "Xóa ảnh nền",
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    confirmRemove = false
-                    scope.launch { wallpaper.remove() }
-                },
-            )
+        com.novel.book.app.presentation.ReaderDeleteDialog("Xóa ảnh nền?", "Ảnh gốc trên máy vẫn được giữ.", { confirmRemove = false }) {
+            confirmRemove = false
+            scope.launch { wallpaper.remove() }
         }
-    }
+}
+
 }
 
 private fun Int.toWallpaperHex(): String {

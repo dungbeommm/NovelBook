@@ -115,12 +115,9 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
             }
         }
     }
-    if (confirm) ReaderDialog(true, "Xóa tệp nhạc?", { confirm = false },
-        summary = "Tệp “${song.filename}” sẽ bị xóa khỏi thiết bị.") {
-        Row {
-            ReaderTextButton("Hủy", { confirm = false }, Modifier.weight(1f))
-            ReaderTextButton("Xóa", { confirm = false; delete() }, Modifier.weight(1f))
-        }
+    if (confirm) ReaderDeleteDialog("Xóa tệp nhạc?", "Tệp “${song.filename}” sẽ bị xóa khỏi thiết bị.", { confirm = false }) {
+        confirm = false
+        delete()
     }
 }
 
@@ -134,7 +131,7 @@ private fun TrackAction(title: String, icon: ImageVector, action: () -> Unit) {
 }
 
 @Composable
-private fun musicMetadata(song: Song): Map<String, String> {
+internal fun musicMetadata(song: Song): Map<String, String> {
     val context = LocalContext.current
     val metadata by key(song.id) { produceState(emptyMap<String, String>(), song) {
         value = withContext(Dispatchers.IO) {
@@ -159,32 +156,6 @@ private fun musicMetadata(song: Song): Map<String, String> {
     }
     }
     return metadata
-}
-
-@Composable
-internal fun MusicProgressLabel(music: LocalMusic, song: Song, modifier: Modifier) {
-    val context = LocalContext.current.applicationContext
-    val mode = music.option("info", 1)
-    Box(modifier, contentAlignment = Alignment.Center) {
-        if (!music.expanded || mode == 0) return@Box
-        if (mode == 2) {
-            MusicQualityBadge(song)
-            return@Box
-        }
-        val label = when (mode) {
-            1 -> {
-                val flow = remember(context) { com.novel.book.app.presentation.melox.playbackDevices(context) }
-                val device by flow.collectAsState(null)
-                device?.let { it.name ?: it.kind.fallback }
-            }
-            3 -> song.filename.substringAfterLast('.', song.mime.substringAfter('/')).uppercase()
-            4 -> musicMetadata(song)["Tốc độ bit"]
-            else -> musicMetadata(song)["Tần số lấy mẫu"]
-        }
-        if (!label.isNullOrBlank()) top.yukonga.miuix.kmp.basic.Text(label, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.footnote2)
-    }
 }
 
 @Composable

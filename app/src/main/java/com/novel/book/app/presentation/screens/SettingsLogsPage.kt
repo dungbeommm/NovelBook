@@ -186,13 +186,11 @@ internal fun SettingsLogsPage() {
     }
 
     clearWindow?.let { window ->
-        LogActionDialog(
+        com.novel.book.app.presentation.ReaderDeleteDialog(
             title = "Xoá nhật ký",
             summary = "Xoá các dòng log trong ${window.hours} giờ đã chọn. Báo cáo crash và ANR được lưu riêng.",
-            action = "Xoá",
-            role = GlassDialogButtonRole.Destructive,
             onDismiss = { clearWindow = null },
-            onAction = {
+            onConfirm = {
                 clearWindow = null
                 busy = true
                 scope.launch {
@@ -262,9 +260,8 @@ private fun LogActionDialog(
     onDismiss: () -> Unit,
     onAction: () -> Unit,
 ) {
-    ReaderDialog(show = true, title = title, onDismissRequest = onDismiss) {
+    ReaderDialog(show = true, title = title, summary = summary, onDismissRequest = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(summary, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
             TextButton(
                 text = action, enabled = enabled, modifier = Modifier.fillMaxWidth(),
                 colors = readerModalTextButtonColors(role), onClick = onAction,

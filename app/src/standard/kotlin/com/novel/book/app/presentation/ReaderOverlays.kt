@@ -202,6 +202,7 @@ internal fun ReaderBottomSheet(
     modifier: Modifier = Modifier,
     enableNestedScroll: Boolean = true,
     scrollBody: Boolean = false,
+    progressiveHeader: Boolean = true,
     endAction: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -214,6 +215,7 @@ internal fun ReaderBottomSheet(
     if (useMiuixGlass() && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()) {
         GlassReaderBottomSheet(
             scrollBody = scrollBody,
+            progressiveHeader = progressiveHeader,
             show = show,
             onDismissRequest = onDismissRequest,
             title = title,
