@@ -107,14 +107,15 @@ data class LyricLine(
         val appTag = appLanguageTag.replace('_', '-').lowercase(Locale.ROOT)
         val preferred = when (preference) {
             LyricsTranslationLanguage.AUTO -> appTag.substringBefore('-')
-            LyricsTranslationLanguage.CHINESE -> "zh"
+            LyricsTranslationLanguage.VIETNAMESE -> "vi"
             LyricsTranslationLanguage.ENGLISH -> "en"
             LyricsTranslationLanguage.ALL -> error("Handled above")
         }
         // Untagged LRC has no language metadata; infer a script per caption and select one track.
         if (captions.all { it.first.isEmpty() }) {
             if (captions.size == 1) return captions.single().second
-            return captions.firstOrNull { (inferCaptionLanguage(it.second) ?: "") == preferred }?.second
+            return captions.firstOrNull { inferCaptionLanguage(it.second) == preferred }?.second
+                ?: if (preferred == "vi") captions.firstOrNull { inferCaptionLanguage(it.second) == "en" }?.second else null
         }
         val languages = captions.map { it.first }.distinct()
         fun matchingLanguage(language: String): String? = languages
@@ -127,13 +128,19 @@ data class LyricLine(
                     else -> 3
                 }
             }.thenBy { it })
-        val selected = matchingLanguage(preferred) ?: matchingLanguage("en")
+        val taggedPreferred = matchingLanguage(preferred)
+        if (taggedPreferred == null && preferred == "vi") {
+            captions.firstOrNull { it.first.isEmpty() && inferCaptionLanguage(it.second) == "vi" }
+                ?.let { return it.second }
+        }
+        val selected = taggedPreferred ?: matchingLanguage("en")
             ?: "".takeIf { it in languages } ?: languages.sorted().first()
         return captions.firstOrNull { it.first == selected }?.second
     }
 
     private fun inferCaptionLanguage(text: String): String? {
-        val codePoints = text.codePoints().toArray()
+        val normalized = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
+        val codePoints = normalized.codePoints().toArray()
         if (codePoints.any { code ->
                 val script = Character.UnicodeScript.of(code)
                 script == Character.UnicodeScript.HIRAGANA || script == Character.UnicodeScript.KATAKANA
@@ -143,11 +150,19 @@ data class LyricLine(
                 val script = Character.UnicodeScript.of(code)
                 script == Character.UnicodeScript.LATIN || Character.isWhitespace(code) ||
                     Character.getType(code) in translationPunctuationTypes
-            }) return "en"
+            }) {
+            // Vietnamese and English both use Latin script, so look for
+            // distinctive Vietnamese letters/tonal vowels or common words
+            // before treating an untagged caption as English.
+            val lower = normalized.lowercase(Locale.ROOT)
+            return if (lower.any { it in 'ạ'..'ỹ' || it in "ăđơư" } ||
+                vietnameseCaptionWords.containsMatchIn(lower)) "vi" else "en"
+        }
         return null
     }
 
     private companion object {
+        val vietnameseCaptionWords = Regex("""(?<!\p{L})(?:tôi|chào|không|chúng|của|những|một|với|này)(?!\p{L})""")
         val translationPunctuationTypes = setOf(
             Character.CONNECTOR_PUNCTUATION.toInt(), Character.DASH_PUNCTUATION.toInt(),
             Character.START_PUNCTUATION.toInt(), Character.END_PUNCTUATION.toInt(),
@@ -475,7 +490,8 @@ enum class LyricAnimationMode {
             NEVER -> false
         }
 }
-enum class LyricsTranslationLanguage { AUTO, ALL, CHINESE, ENGLISH }
+// Keep ordinal 2 so the persisted preference maps to the new Vietnamese option.
+enum class LyricsTranslationLanguage { AUTO, ALL, VIETNAMESE, ENGLISH }
 internal val ArtworkLyricTextSizeRange = 12..24
 internal const val DEFAULT_ARTWORK_LYRIC_TEXT_SIZE_SP = 16
 

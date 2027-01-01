@@ -248,7 +248,7 @@ private fun LyricsTranslationPreferences(music: LocalMusic) {
             onCheckedChange = { music.setOption("translation", if (it) 1 else 0) })
         ReaderDropdownPreference(title = "Ngôn ngữ bản dịch", enabled = music.translations,
             summary = "Chọn ngôn ngữ bản dịch ưu tiên khi bài hát có nhiều bản dịch",
-            items = listOf("Tự động", "Tất cả", "Tiếng Trung", "Tiếng Anh"),
+            items = listOf("Tự động", "Tất cả", "Tiếng Việt", "Tiếng Anh"),
             selectedIndex = music.option("language"), onSelectedIndexChange = { music.setOption("language", it) })
     }
     PlayerSheetCard {
