@@ -1183,6 +1183,12 @@ private fun ReaderTabs(
     var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     val openEpubPicker = rememberLibraryEpubPicker(vm)
     val headerTab = tabs[(navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage).coerceIn(tabs.indices)]
+    // Melox's independent alphabet-index padding records the expanded Music
+    // header even when the actual TopAppBar collapses with the content.
+    val musicIndexWide = useReaderWideLayout()
+    val musicIndexTopBarHeight = remember(musicHeader.scrollBehavior, musicIndexWide, LocalDensity.current) {
+        mutableIntStateOf(0)
+    }
     val hasGlassRail = LocalReaderNavigationRail.current != null
     val searchOpen = ui.currentTab == Tab.SEARCH
     LaunchedEffect(searchOpen) {
@@ -1288,7 +1294,9 @@ private fun ReaderTabs(
                             if (headerTab == Tab.LIBRARY) {
                                 LibraryCategoryTabs(libraryCategory) { onSelectLibraryStory(null); libraryCategory = it }
                             } else if (headerTab == Tab.MUSIC) {
-                                MusicHeader(vm.music, musicHeader, musicSearchOpen, onCloseMusicSearch)
+                                MusicAlphabetIndexHeader(musicHeader.scrollBehavior, musicIndexTopBarHeight) {
+                                    MusicHeader(vm.music, musicHeader, musicSearchOpen, onCloseMusicSearch)
+                                }
                             } else if (headerTab == Tab.VIDEO) {
                                 VideoBrowseHeaderTabs(filmState, { shelf ->
                                     if (shelf != filmState.shelf) {
@@ -1331,7 +1339,16 @@ private fun ReaderTabs(
                                 Box(constraintsModifier) {
                                     val scrollBehavior = scrollBehaviors[index]
                                     when (tab) {
-                                        Tab.MUSIC -> MusicLibrary(vm.music, padding, musicHeader, musicList, musicAlbumGrid, musicArtistList, ui.currentTab == Tab.MUSIC, musicSearchOpen, onCloseMusicSearch)
+                                        Tab.MUSIC -> {
+                                            val indexPadding = rememberMusicAlphabetIndexPadding(
+                                                padding,
+                                                musicIndexTopBarHeight.takeUnless { musicIndexWide },
+                                                LocalBottomBarInset.current,
+                                            )
+                                            CompositionLocalProvider(LocalMusicPageAlphabetIndexPadding provides indexPadding) {
+                                                MusicLibrary(vm.music, padding, musicHeader, musicList, musicAlbumGrid, musicArtistList, ui.currentTab == Tab.MUSIC, musicSearchOpen, onCloseMusicSearch)
+                                            }
+                                        }
                                         Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding,
                                             if (ui.videoUnlocked) currentFilmState.library.history else emptyList(),
                                         ) { videoPlayback.openEpisode(it.source, it.title.id, it.episode) }

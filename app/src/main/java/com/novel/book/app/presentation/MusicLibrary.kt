@@ -500,7 +500,7 @@ internal fun MusicLibrary(
                 itemCount = if (grouping) names.size else visible.size,
                 listState = list,
                 scrollBehavior = header.scrollBehavior,
-                contentPadding = PaddingValues(top = top, bottom = bottom),
+                contentPadding = LocalMusicPageAlphabetIndexPadding.current,
                 modifier = Modifier.align(Alignment.TopEnd),
                 descending = descending,
                 leadingItems = headerCount,
@@ -640,7 +640,7 @@ private fun MusicGroupedLibrary(
                 canScrollBackward = { albumGrid.canScrollBackward },
                 scrollToItem = { albumGrid.scrollToItem(it) },
                 scrollBehavior = header.scrollBehavior,
-                contentPadding = PaddingValues(top = top, bottom = bottom),
+                contentPadding = LocalMusicPageAlphabetIndexPadding.current,
                 modifier = Modifier.align(Alignment.TopEnd),
                 sections = musicAlphabetSections(albumConfig.descending),
             )
@@ -650,7 +650,7 @@ private fun MusicGroupedLibrary(
                 itemCount = artists.size,
                 listState = artistList,
                 scrollBehavior = header.scrollBehavior,
-                contentPadding = PaddingValues(top = top, bottom = bottom),
+                contentPadding = LocalMusicPageAlphabetIndexPadding.current,
                 modifier = Modifier.align(Alignment.TopEnd),
                 descending = artistConfig.descending,
             )

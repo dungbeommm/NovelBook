@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MusicAlphabetSideBarTest {
@@ -26,6 +27,15 @@ class MusicAlphabetSideBarTest {
         assertEquals(1, findMusicAlphabetTargetIndex("0", withHeader))
         assertEquals(4, findMusicAlphabetTargetIndex("B", withHeader))
         assertEquals(MusicAlphabetSections.asReversed(), musicAlphabetSections(true))
+    }
+
+    @Test fun expandedHeaderUsesCollapseLimitNotCurrentScrollOffset() {
+        // Status + 52dp collapsed title + full expanded title + 4dp
+        // bottom padding + measured tabs, expressed in pixels.
+        assertEquals(198, expandedMusicIndexHeaderHeight(24, 52, 4, 48, -70f))
+        assertEquals(128, expandedMusicIndexHeaderHeight(24, 52, 4, 48, 0f))
+        assertNull(expandedMusicIndexHeaderHeight(24, 52, 4, 48, -Float.MAX_VALUE))
+        assertNull(expandedMusicIndexHeaderHeight(24, 52, 4, 48, Float.NaN))
     }
 
     @Test fun compactHeightStillMapsAllSections() {

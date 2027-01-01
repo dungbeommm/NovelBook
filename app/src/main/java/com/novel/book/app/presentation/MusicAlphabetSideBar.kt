@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -21,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +49,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -53,8 +61,77 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarState
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+// Melox CustomPageBackground.kt / TopAppBar.kt @ d19d5a1:
+// The index's viewport is independent of the scrolling list's contentPadding.
+// Measure the full expanded header using the native large-title collapse LIMIT
+// and the measured TabRow/bottom content, never the animated heightOffset.
+internal val LocalMusicPageAlphabetIndexPadding = compositionLocalOf<PaddingValues> { PaddingValues() }
+
+internal fun expandedMusicIndexHeaderHeight(
+    statusTopPx: Int,
+    collapsedHeightPx: Int,
+    largeTitleBottomPaddingPx: Int,
+    bottomContentHeightPx: Int,
+    heightOffsetLimit: Float,
+): Int? {
+    if (!heightOffsetLimit.isFinite() || heightOffsetLimit == -Float.MAX_VALUE || heightOffsetLimit > 0f) return null
+    val expandedTitleHeight = (-heightOffsetLimit).roundToInt().coerceAtLeast(0)
+    return statusTopPx + collapsedHeightPx + expandedTitleHeight + largeTitleBottomPaddingPx + bottomContentHeightPx
+}
+
+@Composable
+internal fun MusicAlphabetIndexHeader(
+    scrollBehavior: ScrollBehavior,
+    indexTopBarHeight: MutableIntState,
+    content: @Composable () -> Unit,
+) {
+    if (useReaderWideLayout()) {
+        // A non-expandable wide bar uses its own stationary scaffold padding,
+        // matching Melox SmallTopAppBar.
+        content()
+        return
+    }
+    val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+    Box(Modifier.layout { measurable, constraints ->
+        val bottom = measurable.measure(constraints)
+        val expanded = expandedMusicIndexHeaderHeight(
+            statusTopPx = topInsets.getTop(this),
+            collapsedHeightPx = TopAppBarDefaults.CollapsedHeight.roundToPx(),
+            largeTitleBottomPaddingPx = TopAppBarDefaults.LargeTitleBottomPadding.roundToPx(),
+            bottomContentHeightPx = bottom.height,
+            heightOffsetLimit = scrollBehavior.state.heightOffsetLimit,
+        )
+        if (expanded != null && indexTopBarHeight.intValue != expanded) {
+            indexTopBarHeight.intValue = expanded
+        }
+        layout(bottom.width, bottom.height) { bottom.placeRelative(0, 0) }
+    }) { content() }
+}
+
+@Composable
+internal fun rememberMusicAlphabetIndexPadding(
+    pagePadding: PaddingValues,
+    indexTopBarHeight: MutableIntState?,
+    indexBottomPadding: Dp,
+): PaddingValues {
+    val density = LocalDensity.current
+    return remember(pagePadding, density, indexTopBarHeight, indexBottomPadding) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+                if (layoutDirection == LayoutDirection.Rtl) pagePadding.calculateLeftPadding(layoutDirection) else 0.dp
+            override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+                if (layoutDirection == LayoutDirection.Ltr) pagePadding.calculateRightPadding(layoutDirection) else 0.dp
+            override fun calculateTopPadding(): Dp =
+                indexTopBarHeight?.intValue?.takeIf { it > 0 }?.let { with(density) { it.toDp() } }
+                    ?: pagePadding.calculateTopPadding()
+            override fun calculateBottomPadding(): Dp = indexBottomPadding
+        }
+    }
+}
 
 internal val MusicAlphabetSideBarWidth = 20.dp
 

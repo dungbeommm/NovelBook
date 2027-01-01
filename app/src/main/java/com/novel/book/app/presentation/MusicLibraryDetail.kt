@@ -163,6 +163,11 @@ internal fun MusicLibraryDetailPage(
                     if (tab == 0) artistTrackIndex else artistAlbumIndex
                 } else emptyMap()
                 val showIndex = index.isNotEmpty()
+                // The detail header is native non-expandable; its measured top
+                // padding is stationary. Keep index insets independent of list gutters.
+                val indexPadding = rememberMusicAlphabetIndexPadding(
+                    pagePadding, null, maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset),
+                )
                 val visiblePadding = PaddingValues(
                     top = pagePadding.calculateTopPadding() + 6.dp,
                     bottom = maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset) + 12.dp,
@@ -245,7 +250,7 @@ internal fun MusicLibraryDetailPage(
                         canScrollBackward = { albumGrid.canScrollBackward },
                         scrollToItem = { albumGrid.scrollToItem(it) },
                         scrollBehavior = scrollBehavior,
-                        contentPadding = PaddingValues(top = visiblePadding.calculateTopPadding(), bottom = visiblePadding.calculateBottomPadding()),
+                        contentPadding = indexPadding,
                         modifier = Modifier.align(Alignment.TopEnd),
                         sections = musicAlphabetSections(albumConfig.descending),
                     )
@@ -255,7 +260,7 @@ internal fun MusicLibraryDetailPage(
                         itemCount = orderedTracks.size,
                         listState = trackList,
                         scrollBehavior = scrollBehavior,
-                        contentPadding = PaddingValues(top = visiblePadding.calculateTopPadding(), bottom = visiblePadding.calculateBottomPadding()),
+                        contentPadding = indexPadding,
                         modifier = Modifier.align(Alignment.TopEnd),
                     )
                 }
