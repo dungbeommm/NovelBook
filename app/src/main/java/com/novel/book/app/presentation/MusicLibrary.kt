@@ -143,8 +143,9 @@ internal fun AlbumArt(
         contentAlignment = Alignment.Center) {
         Icon(ReaderIcons.Audio,null,Modifier.fillMaxSize(.42f),tint=colors.primary)
         val context = LocalContext.current
-        var readEmbedded by remember(song.id, song.artwork) { mutableStateOf(song.artwork.isBlank()) }
-        val data: Any? = if (!readEmbedded) song.artwork else key(song.id) {
+        var readEmbedded by remember(song.id, song.artwork, song.metadataRevision) { mutableStateOf(song.artwork.isBlank() || song.metadataRevision > 0) }
+        val data: Any? = if (!readEmbedded) song.artwork else key(song.id, song.metadataRevision) {
+            var finished by remember { mutableStateOf(false) }
             val image by produceState<ByteArray?>(null) {
                 value = withContext(Dispatchers.IO) {
                     runCatching {
@@ -157,14 +158,18 @@ internal fun AlbumArt(
                         }
                     }.getOrNull()
                 }
-                if (value == null) onArtwork?.invoke(null)
+                finished = true
+                if (value == null && (song.metadataRevision == 0L || song.artwork.isBlank())) onArtwork?.invoke(null)
             }
-            image
+            image ?: song.artwork.takeIf { finished && song.metadataRevision > 0 && it.isNotBlank() }
         }
         if (data != null) {
-            val model = remember(data, onArtwork != null, context) {
-                if (onArtwork == null) data
-                else ImageRequest.Builder(context).data(data).size(256).allowHardware(false).build()
+            val model = remember(data, onArtwork != null, context, song.metadataRevision) {
+                if (onArtwork == null && song.metadataRevision == 0L) data
+                else ImageRequest.Builder(context).data(data).apply {
+                    if (onArtwork != null) size(256).allowHardware(false)
+                    if (song.metadataRevision > 0) memoryCacheKey("music-edit:${song.id}:${song.metadataRevision}:${if (onArtwork != null) "256" else "auto"}")
+                }.build()
             }
             AsyncImage(model = model, contentDescription = null, modifier = Modifier.matchParentSize(),
                 contentScale = if (fit) ContentScale.Fit else ContentScale.Crop, onError = { if (readEmbedded) onArtwork?.invoke(null) else readEmbedded = true },

@@ -2,7 +2,6 @@ package com.novel.book.app.presentation
 
 import android.media.MediaMetadataRetriever
 import android.os.Build
-import android.content.Intent
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,10 +13,12 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.novel.book.app.presentation.components.*
@@ -43,7 +44,53 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
             close()
         }
     }
-    val edit = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { music.refresh() }
+    // Re-check installed handlers when the popup is opened. Never auto-launch one.
+    var editorPopup by remember(song.id) { mutableStateOf(false) }
+    var editorChoices by remember(song.id) { mutableStateOf(emptyList<MusicExternalAction>()) }
+    var pendingEditor by rememberSaveable(song.id) { mutableStateOf<MusicExternalAction?>(null) }
+    val edit = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val action = pendingEditor
+        pendingEditor = null
+        if (action?.edits == true) music.onExternalMetadataReturned(song.id)
+    }
+    fun launchEditor(action: MusicExternalAction, writeApproved: Boolean = false) {
+        pendingEditor = action
+        val opened = musicExternalEditorIntents(context, song, action)
+            .filter { context.canOpenMusicExternalEditor(it) }
+            .any { intent ->
+                if (writeApproved && action.edits) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                runCatching { edit.launch(intent) }.isSuccess
+            }
+        if (!opened) {
+            pendingEditor = null
+            message("Không mở được ${action.label}")
+        }
+    }
+    val writeAccess = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        val action = pendingEditor
+        pendingEditor = null
+        if (action != null && it.resultCode == android.app.Activity.RESULT_OK) launchEditor(action, writeApproved = true)
+        else message("Chưa cấp quyền chỉnh sửa tệp nhạc")
+    }
+    fun chooseEditor(action: MusicExternalAction) {
+        editorPopup = false
+        if (pendingEditor != null) return
+        val audioUri = song.externalEditorUri() ?: return message("Không đọc được tệp nhạc")
+        if (action.edits && Build.VERSION.SDK_INT >= 30 && audioUri.authority == MediaStore.AUTHORITY &&
+            !context.canWriteMusicEditorUri(audioUri)) {
+            val request = runCatching {
+                MediaStore.createWriteRequest(context.contentResolver, listOf(audioUri))
+            }.getOrNull()
+            if (request != null) {
+                pendingEditor = action
+                if (runCatching { writeAccess.launch(IntentSenderRequest.Builder(request.intentSender).build()) }.isSuccess) return
+                pendingEditor = null
+            }
+            // The external editor can request its own scoped access if the provider rejects
+            // a write request. Never grant more than the original single-track URI.
+        }
+        launchEditor(action)
+    }
     var lyricBusy by remember(song.id) { mutableStateOf(false) }
     fun lyricOperation(action: suspend () -> Unit) {
         if (lyricBusy) return
@@ -143,11 +190,16 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
                         TrackAction("Album: ${song.album}", ReaderIcons.Album) { close(); browse(1, song.album) }
                         TrackAction("Nghệ sĩ: ${song.artist}", ReaderIcons.ContactsFill) { close(); browse(2, song.artist) }
                         TrackAction("Thư mục: ${song.folder}", ReaderIcons.Folder) { close(); browse(3, song.folder) }
-                        TrackAction("Chỉnh sửa siêu dữ liệu", ReaderIcons.Edit) {
-                            val intent = Intent(Intent.ACTION_EDIT).setDataAndType(uri, song.mime.ifBlank { "audio/*" })
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                            runCatching { edit.launch(Intent.createChooser(intent, "Chọn trình chỉnh sửa")) }
-                                .onFailure { message("Không có trình chỉnh sửa tương thích") }
+                        ReaderAnchoredPopup(editorPopup, { editorPopup = false }, 320.dp, minWidth = 220.dp, anchor = {
+                            TrackAction("Chỉnh sửa siêu dữ liệu", ReaderIcons.Edit) {
+                                editorChoices = installedMusicExternalEditors(context, song)
+                                if (editorChoices.isEmpty()) message("Chưa cài ứng dụng chỉnh sửa tương thích")
+                                else editorPopup = true
+                            }
+                        }) {
+                            editorChoices.forEach { action ->
+                                TrackAction(action.label, ImageVector.vectorResource(action.icon)) { chooseEditor(action) }
+                            }
                         }
                         TrackAction("Chia sẻ", ReaderIcons.Share) { close(); shareMusic(context, music, song) }
                         TrackAction("Lời bài hát", ReaderIcons.TextExtraction) { page = "Lời bài hát" }

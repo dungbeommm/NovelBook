@@ -104,7 +104,8 @@ internal inline fun queueMediaIndex(index: Int, id: String, count: Int, mediaId:
 internal data class Song(val id: String, val title: String, val artist: String, val album: String,
     val folder: String, val artwork: String, val duration: Long, val sizeBytes: Long = 0L,
     val filename: String = title, val bitrate: Int = 0, val added: Long = 0L, val mime: String = "", val volume: String = "",
-    val albumArtist: String? = null, val year: Int? = null, val trackNumber: Int? = null, val discNumber: Int? = null) {
+    val albumArtist: String? = null, val year: Int? = null, val trackNumber: Int? = null, val discNumber: Int? = null,
+    val metadataRevision: Long = 0) {
     fun media() = MediaItem.Builder().setMediaId(id).setUri(id).setMediaMetadata(
         MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
             .setArtworkUri(Uri.parse(artwork)).build()).build()
@@ -574,6 +575,14 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         }
     }
 
+    // A tag edit can change embedded lyrics/cover without changing the MediaStore URI.
+    private val externalEditRevisions = mutableMapOf<String, Long>()
+    fun onExternalMetadataReturned(songId: String) {
+        externalEditRevisions[songId] = (externalEditRevisions[songId] ?: 0L) + 1L
+        if (current?.id == songId) lyricRevision++
+        refreshLibrary(false)
+    }
+
     fun refresh() = refreshLibrary(false)
     fun pullRefresh() = refreshLibrary(true)
 
@@ -586,6 +595,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         scan = scope.launch {
             loading = true
             try {
+                val revisions = externalEditRevisions.toMap()
                 val (rows, index, storage) = withContext(Dispatchers.IO) {
                     val indexed = if (canScan) readSongs(app) else emptyList()
                     // MediaStore uses seconds. For SAF documents the persisted grant records the import time.
@@ -596,7 +606,9 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                         runCatching { readImportedSong(app, uri) }.getOrNull()?.copy(added = addedAt[uri] ?: 0L)
                     }
                     if (manual) check(canScan && documents.size == imported.size)
-                    val result = (indexed + documents).distinctBy(Song::id)
+                    val result = (indexed + documents).distinctBy(Song::id).map { song ->
+                        revisions[song.id]?.let { song.copy(metadataRevision = it) } ?: song
+                    }
                     Triple(result, result.associateBy { it.id }, measureMusicFiles(app, indexed, documents,
                         canScan, documents.size != imported.size))
                 }
@@ -611,6 +623,11 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                     queue = emptyList()
                     controller?.clearMediaItems()
                 }
+                // Replace only presentation metadata for existing media IDs. Do not
+                // reset the active controller, queue order, position, or playback.
+                current?.id?.let(index::get)?.let(::selectTrack)
+                queue = queue.map { index[it.id] ?: it }
+                actionSong?.id?.let(index::get)?.let { actionSong = it }
                 if (current != null) connect()
                 if (manual && isActive) android.widget.Toast.makeText(app, musicScanMessage(before, index),
                     android.widget.Toast.LENGTH_SHORT).show()

@@ -20,6 +20,10 @@
     <queries>
         <package android:name="com.miui.misound" />
         <package android:name="com.google.android.tts" />
+        <package android:name="com.xjcheng.musictageditor" />
+        <package android:name="com.lonx.lyrico" />
+        <package android:name="com.example.LyricBox" />
+        <package android:name="com.xuncorp.saltaudioanalyzer" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
