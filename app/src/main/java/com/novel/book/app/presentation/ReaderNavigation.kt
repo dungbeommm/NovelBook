@@ -1,6 +1,9 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import com.novel.book.app.presentation.melox.playerLayout
+import com.novel.book.app.presentation.melox.PlayerLayout
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
@@ -364,13 +367,13 @@ internal fun ReaderNavigation(
                     MusicPlayer(vm.music, ui, musicArtwork, musicDark, musicSheetDark)
                     vm.music.actionSong?.let { selected ->
                         PlayerFlowTheme(ui.colorMode, playerSheetDark) {
-                            MusicTrackActions(vm.music, selected) { category, group ->
+                            MusicTrackActions(vm.music, selected) { category, _ ->
                                 vm.music.expanded = false
                                 vm.music.query = ""
                                 vm.music.playlistFilter = null
                                 vm.music.category = category
-                                vm.music.group = if (category == 3) group else null
                                 val route = when (category) {
+                                    3 -> MusicDetailRoute.Folder(selected.folderPath())
                                     1 -> MusicDetailRoute.Album(musicAlbumGroupKey(selected.album, selected.albumArtist))
                                     2 -> groupMusicArtists(listOf(selected)).firstOrNull()?.let { MusicDetailRoute.Artist(it.key) }
                                     else -> null
@@ -439,7 +442,7 @@ private fun ReaderNavigationContent(
     val musicAlbumGrid = rememberLazyGridState()
     val musicArtistList = rememberLazyListState()
     val musicHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
-        val page = vm.music.category to vm.music.group
+        val page = vm.music.category to vm.music.playlistFilter
         when {
             vm.music.browsingGroups && vm.music.category == 1 -> musicAlbumGrid.searchHeaderPosition(page)
             vm.music.browsingGroups && vm.music.category == 2 -> musicArtistList.searchHeaderPosition(page)
@@ -452,7 +455,11 @@ private fun ReaderNavigationContent(
     SideEffect { if (musicDetailOpen) retainedMusicDetail = musicDetailRoute }
     val musicDetailStates = rememberSaveableStateHolder()
     fun musicDetailKey(route: MusicDetailRoute) =
-        (if (route is MusicDetailRoute.Album) "album:" else "artist:") + route.key
+        when (route) {
+            is MusicDetailRoute.Album -> "album:" + route.key
+            is MusicDetailRoute.Artist -> "artist:" + route.key
+            is MusicDetailRoute.Folder -> "folder:" + route.key
+        }
     var previousMusicStack by remember { mutableStateOf(emptyList<MusicDetailRoute>()) }
     LaunchedEffect(vm.music.detailRoutes) {
         val stack = vm.music.detailRoutes
@@ -949,7 +956,9 @@ private fun ReaderNavigationContent(
                             Box(Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.MUSIC_DETAIL)
                                 .then(previewModifier(BackPreviewTarget.MUSIC_DETAIL))) {
                                 musicDetailStates.SaveableStateProvider(stateKey) {
-                                    MusicLibraryDetailPage(vm.music, route, closeMusicDetail, ui.smoothAnimations,
+                                    if (route is MusicDetailRoute.Folder) {
+                                        MusicFolderPage(vm.music, route.key, closeMusicDetail, openMusicDetail)
+                                    } else MusicLibraryDetailPage(vm.music, route, closeMusicDetail, ui.smoothAnimations,
                                         onOpenAlbum = { openMusicDetail(MusicDetailRoute.Album(it)) },
                                         onOpenArtist = { openMusicDetail(MusicDetailRoute.Artist(it)) })
                                 }
@@ -1566,11 +1575,16 @@ private fun ReaderPlayerLayer(
 ) {
     val story = ui.activeStory
     val open = ui.isPlayerOpen && story != null
-    val widePlayer = useReaderWideLayout()
     var viewport by remember { mutableStateOf<Rect?>(null) }
     var fullCover by remember(story?.id) { mutableStateOf<Rect?>(null) }
     var fullLabels by remember(story?.id) { mutableStateOf<Rect?>(null) }
     val host = viewport
+    val safe = WindowInsets.safeDrawing
+    val direction = LocalLayoutDirection.current
+    val layout = with(LocalDensity.current) {
+        playerLayout(((host?.width ?: 0f) - safe.getLeft(this, direction) - safe.getRight(this, direction)).toDp(),
+            ((host?.height ?: 0f) - safe.getTop(this) - safe.getBottom(this)).toDp())
+    }
     val dock = reveal.dockBounds
     val panel = rememberPlayerPanel(host, reveal, open, ui, backProgress)
     val frame = panel.frame
@@ -1587,17 +1601,17 @@ private fun ReaderPlayerLayer(
                 }
 
                 val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
-                val lyrics = ui.isKaraoke
-                val hasHeroOverlay = morphing && !isReader && !(widePlayer && lyrics) &&
+                val lyrics = ui.isKaraoke && layout == PlayerLayout.PORTRAIT
+                val hasHeroOverlay = morphing && !isReader &&
                     reveal.dockCover?.let { dock?.contains(it.center) == true } == true
                 val hasLabelsOverlay = morphing && !isReader &&
                     reveal.dockLabels?.let { dock?.contains(it.center) == true } == true
-                val vinyl = !isReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
+                val vinyl = !isReader && ui.playerSeekStyle == PlayerSeekStyle.VINYL
                 val fullCoverAlpha = if (hasHeroOverlay) 0f else 1f
                 val fullLabelAlpha = if (hasLabelsOverlay) 0f else 1f
                 // The karaoke action capsule samples the actual player background,
                 // not the wallpaper capture of the page underneath this player layer.
-                val capturePlayerBackdrop = open && lyrics && !isReader &&
+                val capturePlayerBackdrop = open && (ui.isKaraoke || layout == PlayerLayout.WIDE_TWO_PANE) && !isReader &&
                     selectedSentenceIndex?.let { it in ui.sentences.indices } == true &&
                     ui.sheet == null && ui.standaloneSettingsRoute == null &&
                     useGlassCards() && isRuntimeShaderSupported()

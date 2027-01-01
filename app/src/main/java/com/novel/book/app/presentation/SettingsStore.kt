@@ -61,6 +61,7 @@ data class PersistedSettings(
     val keepScreenAwake: Boolean = false,
     val dynamicFlowColorMode: DynamicFlowColorMode = DynamicFlowColorMode.DARK,
     val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.BLURRED,
+    val audioMiniProgress: Boolean = false,
     val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
     val pitch: Float = 1.0f,
     val speed: Float = 1.0f,
@@ -149,6 +150,7 @@ class SettingsStore(private val context: Context) {
         val videoUnlocked = booleanPreferencesKey("videoUnlocked")
         val dynamicFlowColorMode = stringPreferencesKey("dynamicFlowColorMode")
         val playerBackdropStyle = stringPreferencesKey("playerBackdropStyle")
+        val audioMiniProgress = booleanPreferencesKey("audioMiniProgress")
         val playerSeekStyle = stringPreferencesKey("playerSeekStyle")
         val pitch = floatPreferencesKey("pitch")
         val speed = floatPreferencesKey("speed")
@@ -277,6 +279,7 @@ class SettingsStore(private val context: Context) {
             videoUnlocked = p[Keys.videoUnlocked] ?: false,
             dynamicFlowColorMode = DynamicFlowColorMode.fromId(p[Keys.dynamicFlowColorMode]),
             playerBackdropStyle = PlayerBackdropStyle.fromId(p[Keys.playerBackdropStyle]),
+            audioMiniProgress = p[Keys.audioMiniProgress] ?: false,
             playerSeekStyle = PlayerSeekStyle.fromId(p[Keys.playerSeekStyle]),
             pitch = (p[Keys.pitch] ?: 1.0f).coerceIn(0.5f, 2.0f),
             speed = (p[Keys.speed] ?: 1.0f).coerceIn(0.5f, 3.0f),
@@ -353,6 +356,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.autoOpenClipboardLink] = s.autoOpenClipboardLink
             e[Keys.dynamicFlowColorMode] = s.dynamicFlowColorMode.id
             e[Keys.playerBackdropStyle] = s.playerBackdropStyle.id
+            e[Keys.audioMiniProgress] = s.audioMiniProgress
             e[Keys.playerSeekStyle] = s.playerSeekStyle.id
             e[Keys.pitch] = s.pitch.coerceIn(0.5f, 2.0f)
             e[Keys.speed] = s.speed.coerceIn(0.5f, 3.0f)

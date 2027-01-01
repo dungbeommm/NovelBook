@@ -39,6 +39,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal sealed interface MusicDetailRoute {
     val key: String
+    data class Folder(override val key: String) : MusicDetailRoute
     data class Album(override val key: String) : MusicDetailRoute
     data class Artist(override val key: String) : MusicDetailRoute
 }
@@ -110,6 +111,7 @@ internal fun MusicLibraryDetailPage(
         }
     }
     val title = album?.name ?: artist?.name ?: when (route) {
+        is MusicDetailRoute.Folder -> folderName(route.key)
         is MusicDetailRoute.Album -> "Album"
         is MusicDetailRoute.Artist -> "Nghệ sĩ"
     }
@@ -357,7 +359,7 @@ private fun MusicDetailMetadata(text: String) {
 }
 
 @Composable
-private fun MusicDetailTrackRow(music: LocalMusic, song: Song, queue: List<Song>, showAlbum: Boolean) {
+internal fun MusicDetailTrackRow(music: LocalMusic, song: Song, queue: List<Song>, showAlbum: Boolean) {
     val colors = MiuixTheme.colorScheme
     val active = music.current?.id == song.id
     val highlight = if (active) Modifier.readerCardMaterial(colors.surfaceContainerHigh, MusicMaterialCardCorner) else Modifier

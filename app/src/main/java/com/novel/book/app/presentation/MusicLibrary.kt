@@ -37,6 +37,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.novel.book.app.presentation.components.miniPlayerHeight
+import com.novel.book.app.presentation.components.miniBarProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -120,7 +121,6 @@ internal fun MusicHeader(music: LocalMusic, header: ReaderSearchHeaderState, sea
             focus.clearFocus()
             music.playlistFilter = null
             music.category = index
-            music.group = null
         }, Modifier.fillMaxWidth().padding(vertical = 6.dp), minWidth = 60.dp)
         if (searchOpen) {
             ReaderSearchField(
@@ -253,20 +253,15 @@ internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: B
         compact = compact, interactive = interactive, smooth = ui.smoothAnimations, openLabel = "Mở nhạc",
         open = openPlayer, previous = music::previous, next = music::next,
         revealModifier = Modifier.then(if (music.optionEnabled("progress")) {
-            val tint = MiuixTheme.colorScheme.primary
             var fraction by remember(song.id) { mutableFloatStateOf(0f) }
-            LaunchedEffect(song.id, music.playing, music.expanded, interactive) {
+            LaunchedEffect(song.id, music.playing, music.expanded, interactive, music.discontinuity) {
                 while (interactive && !music.expanded) {
-                    fraction = (music.position.toFloat() / music.duration.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                    fraction = music.position.toFloat() / music.duration.coerceAtLeast(1L)
                     if (!music.playing) break
-                    delay(250)
+                    delay(250L)
                 }
             }
-            Modifier.drawWithContent {
-                drawContent()
-                drawLine(tint, androidx.compose.ui.geometry.Offset(0f, size.height - 2.dp.toPx()),
-                    androidx.compose.ui.geometry.Offset(size.width * fraction, size.height - 2.dp.toPx()), 2.dp.toPx())
-            }
+            Modifier.miniBarProgress { fraction }
         } else Modifier).swipeUpToOpen(interactive && !music.expanded, true, openPlayer),
         labelBounds = { reveal.dockLabels = it },
         canGoBack = music.queue.isNotEmpty(),canGoForward = music.queue.size > 1,
@@ -318,7 +313,7 @@ internal fun MusicLibrary(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val category = music.category
-    val group = music.playlistFilter ?: music.group
+    val group = music.playlistFilter
     val query = music.query.trim()
     val grouping = music.browsingGroups
     val sort = if (grouping) music.groupSort else music.songSort
@@ -335,7 +330,7 @@ internal fun MusicLibrary(
         when {
             searchOpen -> onCloseSearch()
             query.isNotEmpty() -> music.query = ""
-            group != null -> { music.group = null; music.playlistFilter = null }
+            group != null -> { music.playlistFilter = null }
             else -> importedOnly = false
         }
     }
@@ -404,19 +399,17 @@ internal fun MusicLibrary(
         return
     }
     val groups = remember(rows, category) {
-        if (category == 0) emptyMap() else rows.groupBy {
-            when (category) { 1 -> it.album; 2 -> it.artist; else -> it.folder }
-        }
+        if (category == 3) rows.groupBy { it.folderPath() } else emptyMap()
     }
-    val names = remember(groups, sort, descending) {
-        val collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"))
-        val order = Comparator<String> { a, b ->
-            val count = if (sort == MusicSort.COUNT) groups.getValue(a).size.compareTo(groups.getValue(b).size) else 0
-            if (count == 0) collator.compare(a, b) else count
-        }
-        groups.keys.sortedWith(if (descending) order.reversed() else order)
+    val names = remember(groups, sort, descending, query) {
+        sortedFolders(groups.keys.filterNot { it == StorageRoot && query.isBlank() }, sort == MusicSort.COUNT, descending) { groups.getValue(it).size }
     }
-    val tracks = if (category == 0) rows else groups[group].orEmpty()
+    val duplicates = remember(groups) { groups.keys.groupingBy(::folderName).eachCount() }
+    val storageCount = remember(groups) {
+        groups.entries.sumOf { (path, songs) -> if (path == StorageRoot || path.startsWith("$StorageRoot/")) songs.size else 0 }
+    }
+    val storage = grouping && query.isBlank() && storageCount > 0
+    val tracks = if (category == 0) rows else emptyList()
     val visible = remember(tracks, sort, descending) { sortMusic(tracks, sort, descending) }
     val shuffleRequest = music.shuffleRequest
     LaunchedEffect(shuffleRequest, activePage) {
@@ -429,7 +422,7 @@ internal fun MusicLibrary(
     val index = remember(names, visible, sort, grouping) {
         val map = linkedMapOf<String, Int>()
         if (grouping && sort == MusicSort.TITLE) names.forEachIndexed { i, name ->
-            map.putIfAbsent(musicInitial(name), i)
+            map.putIfAbsent(musicInitial(folderName(name)), i)
         } else if (!grouping) visible.forEachIndexed { i, song ->
             val key = when (sort) {
                 MusicSort.TITLE -> song.title
@@ -442,7 +435,7 @@ internal fun MusicLibrary(
         }
         map
     }
-    val headerCount = if (group == null) 0 else 1
+    val headerCount = if (group != null || storage) 1 else 0
     val showIndex = query.isBlank() && index.isNotEmpty()
     Box(Modifier.fillMaxSize()) {
         ReaderPullToRefresh(scrollBehavior = header.scrollBehavior, busy = music.loading, enabled = music.granted,
@@ -451,17 +444,18 @@ internal fun MusicLibrary(
                 contentPadding = PaddingValues(end = if (showIndex && !grouping) 4.dp else 0.dp, top = top, bottom = bottom + 24.dp)) {
                 if (group != null) item {
                     Row(Modifier.padding(horizontal = ReaderPageGutter), verticalAlignment = Alignment.CenterVertically) {
-                        ReaderIconButton(onClick = { music.group = null; music.playlistFilter = null }) { Icon(ReaderIcons.Back, "Trở lại") }
+                        ReaderIconButton(onClick = { music.playlistFilter = null }) { Icon(ReaderIcons.Back, "Trở lại") }
                         Text(group, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (grouping) {
-                    items(names, key = { "group:$it" }) { name ->
-                        val members = groups.getValue(name)
-                        ReaderBasicComponent(modifier = Modifier.padding(end = 20.dp), title = name,
-                            summary = "${members.size} bài hát",
-                            startAction = { if (music.optionEnabled("covers", true)) AlbumArt(members.first(), Modifier.padding(end = 12.dp).size(48.dp), fit = music.optionEnabled("rect")) },
-                            onClick = { music.group = name })
+                    if (storage) item(key = "internal-storage") {
+                        MusicFolderRow(StorageRoot, storageCount) { music.detailRoutes = listOf(MusicDetailRoute.Folder(StorageRoot)) }
+                    }
+                    items(names, key = { "group:$it" }) { path ->
+                        MusicFolderRow(path, groups.getValue(path).size, (duplicates[folderName(path)] ?: 0) > 1) {
+                            music.detailRoutes = listOf(MusicDetailRoute.Folder(path))
+                        }
                     }
                 } else {
                     items(visible, key = { it.id }, contentType = { "song" }) { song ->
@@ -494,7 +488,7 @@ internal fun MusicLibrary(
                         }
                     }
                 }
-                if (music.granted && visible.isEmpty() && (!grouping || names.isEmpty()) && !music.loading) item {
+                if (music.granted && visible.isEmpty() && (!grouping || names.isEmpty() && !storage) && !music.loading) item {
                     Text("Không tìm thấy bài hát", Modifier.padding(20.dp))
                 }
             }

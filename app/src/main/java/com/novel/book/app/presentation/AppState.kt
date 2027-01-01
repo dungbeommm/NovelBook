@@ -228,6 +228,7 @@ data class UiState(
     val keepScreenAwake: Boolean = false,
     val dynamicFlowColorMode: DynamicFlowColorMode = DynamicFlowColorMode.DARK,
     val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.BLURRED,
+    val audioMiniProgress: Boolean = false,
     val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.LINEAR,
     val karaokeAutoScroll: Boolean = true,
     val googleProfile: com.novel.book.app.model.GoogleProfile = com.novel.book.app.model.GoogleProfile(),

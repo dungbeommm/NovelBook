@@ -28,7 +28,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 
 @Composable
-internal fun MusicSortMenu(music: LocalMusic) {
+internal fun MusicSortMenu(music: LocalMusic, folderTracks: Boolean = false, detail: Boolean = false) {
     val entries = buildList {
         when {
             music.category == 1 && music.browsingGroups -> {
@@ -78,7 +78,7 @@ internal fun MusicSortMenu(music: LocalMusic) {
                     music.setArtistSortConfig(config.copy(descending = !config.descending))
                 })
             }
-            music.category == 3 && music.browsingGroups -> {
+            music.category == 3 && music.browsingGroups && !folderTracks -> {
                 val fields = listOf(
                     MusicSort.TITLE to "Tên thư mục",
                     MusicSort.COUNT to "Số bài hát",
@@ -110,7 +110,6 @@ internal fun MusicSortMenu(music: LocalMusic) {
                     text = "Danh sách phát · $name",
                     onClick = {
                         music.category = 0
-                        music.group = null
                         music.query = ""
                         music.playlistFilter = name
                     },
@@ -123,7 +122,7 @@ internal fun MusicSortMenu(music: LocalMusic) {
                 ))
             }
         }
-        if (libraryActions.isNotEmpty()) add(DropdownEntry(libraryActions))
+        if (!detail && libraryActions.isNotEmpty()) add(DropdownEntry(libraryActions))
     }
     MusicSortDropdown(entries)
 }

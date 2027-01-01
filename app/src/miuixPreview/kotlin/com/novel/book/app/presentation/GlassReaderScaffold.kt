@@ -35,7 +35,6 @@ import com.novel.book.app.presentation.components.ReaderWallpaperLayer
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import com.novel.book.app.presentation.components.rememberSessionVisibility
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.components.readerMiniPlayerCorner
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -55,7 +54,6 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -128,7 +126,7 @@ internal fun GlassReaderScaffold(
     val miniPlayerGlass = if (backdrop != null) {
         Modifier.glassPanel(
             backdrop = backdrop,
-            shape = GlassShape(readerMiniPlayerCorner(wide)),
+            shape = GlassNavigationBarDefaults.shape(),
             material = dockMaterial,
             shading = shadeMiuix,
             stroke = GlassNavigationBarDefaults.stroke(),

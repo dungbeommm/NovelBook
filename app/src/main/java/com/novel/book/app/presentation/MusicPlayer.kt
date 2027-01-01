@@ -273,8 +273,8 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                 headerContent = { width, center -> Box(Modifier.width(width)) { header(center) } },
                 lyricsToggleContent = { showing, enabled, toggle ->
                     if (enabled) ReaderIconButton(onClick = toggle) {
-                        Icon(if (showing) ReaderIcons.NotesFill else ReaderIcons.Notes,
-                            if (showing) "Hiện điều khiển" else "Hiện lời bài hát", Modifier.size(28.dp))
+                        Icon(ReaderIcons.NotesFill, if (showing) "Hiện điều khiển" else "Hiện lời bài hát",
+                            Modifier.size(28.dp), tint = if (showing) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface.copy(alpha = .72f))
                     }
                 },
                 lyricsContent = { pane, width, height, offset, active ->

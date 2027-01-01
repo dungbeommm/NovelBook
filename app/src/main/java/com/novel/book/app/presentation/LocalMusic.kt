@@ -391,6 +391,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         private set
     var loading by mutableStateOf(false)
     var songs by mutableStateOf(emptyList<Song>())
+    val directories by derivedStateOf { musicDirectories(songs.filterNot { it.id in hiddenIds }) }
     private var byId = emptyMap<String,Song>()
     var recent by mutableStateOf(emptyList<Song>())
     var recentLoaded by mutableStateOf(false)
@@ -408,10 +409,9 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     }
     val reveal = PlayerRevealState()
     var category by mutableIntStateOf(0)
-    var group by mutableStateOf<String?>(null)
     var detailRoutes by mutableStateOf<List<MusicDetailRoute>>(emptyList())
     var query by mutableStateOf("")
-    val browsingGroups get() = category != 0 && group == null
+    val browsingGroups get() = category != 0
     var songSort by mutableStateOf(MusicSort.TITLE)
     var groupSort by mutableStateOf(MusicSort.TITLE)
     var descending by mutableStateOf(false)

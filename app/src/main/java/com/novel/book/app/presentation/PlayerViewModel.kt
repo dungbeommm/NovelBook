@@ -399,6 +399,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 miuixAppearance = p.miuixAppearance,
                 keepScreenAwake = p.keepScreenAwake,
                 autoOpenClipboardLink = p.autoOpenClipboardLink,
+                audioMiniProgress = p.audioMiniProgress,
                 playerSeekStyle = p.playerSeekStyle,
                 playerBackdropStyle = p.playerBackdropStyle,
                 dynamicFlowColorMode = p.dynamicFlowColorMode,
@@ -4042,6 +4043,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("uiStyle", s.uiStyle.id)
                 .put("taskbarStyle", s.taskbarStyle.id)
                 .put("amoledDark", s.amoledDark)
+                .put("audioMiniProgress", s.audioMiniProgress)
                 .put("playerSeekStyle", s.playerSeekStyle.id)
                 .put("playerBackdropStyle", s.playerBackdropStyle.id)
                 .put("dynamicFlowColorMode", s.dynamicFlowColorMode.id)
@@ -4077,6 +4079,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     uiStyle = if (set != null && set.has("uiStyle")) UiStyle.fromId(set.optString("uiStyle")) else cur.uiStyle,
                     taskbarStyle = if (set != null && set.has("taskbarStyle")) TaskbarStyle.fromId(set.optString("taskbarStyle")) else cur.taskbarStyle,
                     amoledDark = set?.optBoolean("amoledDark", cur.amoledDark) ?: cur.amoledDark,
+                    audioMiniProgress = set?.optBoolean("audioMiniProgress", cur.audioMiniProgress) ?: cur.audioMiniProgress,
                     playerSeekStyle = if (set != null && set.has("playerSeekStyle")) PlayerSeekStyle.fromId(set.optString("playerSeekStyle")) else cur.playerSeekStyle,
                     playerBackdropStyle = set?.optString("playerBackdropStyle", cur.playerBackdropStyle.id)
                         ?.let { PlayerBackdropStyle.fromId(it) } ?: cur.playerBackdropStyle,

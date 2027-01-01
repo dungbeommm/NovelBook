@@ -91,6 +91,11 @@ fun PlayerViewModel.setPlayerBackdropStyle(style: PlayerBackdropStyle) {
     persist()
 }
 
+fun PlayerViewModel.setAudioMiniProgress(enabled: Boolean) {
+    updateUiState { it.copy(audioMiniProgress = enabled) }
+    persist()
+}
+
 fun PlayerViewModel.setPlayerSeekStyle(style: PlayerSeekStyle) {
     updateUiState { it.copy(playerSeekStyle = style) }
     persist()
@@ -433,6 +438,7 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("uiStyle", st.uiStyle.id)
                 .put("taskbarStyle", st.taskbarStyle.id)
                 .put("amoledDark", st.amoledDark)
+                .put("audioMiniProgress", st.audioMiniProgress)
                 .put("playerSeekStyle", st.playerSeekStyle.id)
                 .put("playerBackdropStyle", st.playerBackdropStyle.id)
                 .put("dynamicFlowColorMode", st.dynamicFlowColorMode.id)
@@ -786,6 +792,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             backPreviewStyle = BackPreviewStyle.MIUIX,
             miuixAppearance = MiuixAppearance(),
             keepScreenAwake = false,
+            audioMiniProgress = false,
             playerSeekStyle = PlayerSeekStyle.LINEAR,
             playerBackdropStyle = PlayerBackdropStyle.BLURRED,
             dynamicFlowColorMode = DynamicFlowColorMode.DARK,

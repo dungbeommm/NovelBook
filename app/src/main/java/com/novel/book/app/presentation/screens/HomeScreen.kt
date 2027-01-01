@@ -636,6 +636,13 @@ private fun ResumeBanner(
     val first = stories.firstOrNull()
     val second = stories.getOrNull(1)
     val layout = bannerLayout(stories.size, song != null)
+    val window = LocalWindowInfo.current.containerSize
+    val safe = WindowInsets.safeDrawing
+    val limit = with(androidx.compose.ui.platform.LocalDensity.current) {
+        val usableHeight = (window.height - safe.getTop(this) - safe.getBottom(this)).toDp()
+        if (window.width > window.height) (usableHeight * .64f).coerceIn(160.dp, 280.dp) * 1.85f
+        else Dp.Infinity
+    }
     val dimensions = when (layout) {
         BannerLayout.EMPTY -> return
         BannerLayout.SONG -> Modifier.height(100.dp)
@@ -652,7 +659,8 @@ private fun ResumeBanner(
         if (!story.isComic && !story.readText && ui.activeStory?.id == story.id && !ui.isTextReader)
             vm.togglePlayIfPaused()
     }
-    BoxWithConstraints(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().then(dimensions)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)
+        .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = limit).fillMaxWidth().then(dimensions)) {
         val height = maxHeight
         val split = first != null && (second != null || song != null)
         val story = if (split) second else first

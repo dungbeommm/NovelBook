@@ -90,7 +90,7 @@ import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
-import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.collectAsStateSafe
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -106,9 +106,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 internal val ReaderPageGutter = 16.dp
-@Composable
-internal fun readerMiniPlayerCorner(wide: Boolean): Dp =
-    (if (wide) 32.dp else 28.dp) * (LocalMiuixAppearance.current.tuning().corner / 100f)
 internal fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 
 internal class MiniDockContent(
@@ -129,7 +126,7 @@ internal class MiniDockContent(
         interactive: Boolean, fraction: Float, fixed: Boolean,
     ) {
         val height = miniPlayerHeight(wide)
-        val corner = readerMiniPlayerCorner(wide)
+        val corner = height / 2
         val glassCard = fixed && useMiuixGlass()
         // Keep only the outgoing artwork until the spring settles. It cannot receive input.
         var outgoing by remember { mutableStateOf(music) }
@@ -484,7 +481,10 @@ internal fun ReaderMiniPlayer(
         canGoBack = ui.miniPlayerHasChapter(story, previous = true),
         canGoForward = ui.miniPlayerHasChapter(story, previous = false),
         listLabel = "Danh sách chương", openList = { vm.openSheet("chapters") },
-        revealModifier = Modifier.swipeUpToOpen(interactive && !ui.isPlayerOpen,
+        revealModifier = Modifier.then(if (ui.audioMiniProgress && !story.isComic && !ui.isTextReader) {
+            val progress = vm.progressUi.collectAsStateSafe()
+            Modifier.miniBarProgress { progress.value.progress }
+        } else Modifier).swipeUpToOpen(interactive && !ui.isPlayerOpen,
             ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null, openPlayer),
         labelBounds = { reveal?.dockLabels = it },
         artwork = { modifier, height, corner ->

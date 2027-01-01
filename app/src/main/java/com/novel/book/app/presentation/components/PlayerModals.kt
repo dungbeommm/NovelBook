@@ -92,6 +92,7 @@ import com.novel.book.app.presentation.setPitch
 import com.novel.book.app.presentation.setDynamicFlowColorMode
 import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
+import com.novel.book.app.presentation.setAudioMiniProgress
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import kotlin.math.roundToInt
@@ -745,6 +746,8 @@ internal fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Hiển thị")
         PlayerSheetCard {
+            SwitchPreference(title = "Thanh tiến trình của trình phát thu nhỏ", checked = ui.audioMiniProgress,
+                onCheckedChange = vm::setAudioMiniProgress)
             val styles = PlayerSeekStyle.entries
             ReaderDropdownPreference(
                 title = "Ảnh bìa trình phát",
