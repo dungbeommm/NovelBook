@@ -119,12 +119,12 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import com.novel.book.app.presentation.components.PreciseSliderPreference
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
@@ -645,12 +645,12 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
     var activeSheet by remember { mutableStateOf<String?>(null) }
     var privacyMsg by remember { mutableStateOf<String?>(null) }
 
-    val searchEngineLabel = when (ui.browserSearchEngine.lowercase()) {
-        "duckduckgo" -> "DuckDuckGo"
-        "bing" -> "Bing"
-        "brave" -> "Brave"
-        else -> "Google"
+    val searchEngines = remember {
+        listOf("google" to "Google", "duckduckgo" to "DuckDuckGo", "bing" to "Bing", "brave" to "Brave")
     }
+    val selectedSearchEngine = searchEngines.indexOfFirst {
+        ui.browserSearchEngine.equals(it.first, ignoreCase = true)
+    }.coerceAtLeast(0)
 
     SettingsStatusToastEffect(message = privacyMsg, onShown = { privacyMsg = null })
     LazyColumn(
@@ -685,19 +685,23 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Chung")
                 SettingsPreferenceGroup {
-                    SettingsGroupedTile(
+                    ReaderDropdownPreference(
                         title = "Công cụ tìm kiếm",
-                        subtitle = searchEngineLabel,
-                        shape = RectangleShape,
-                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
-                        onClick = { activeSheet = "search" },
+                        items = searchEngines.map { it.second },
+                        selectedIndex = selectedSearchEngine,
+                        onSelectedIndexChange = { vm.setBrowserSearchEngine(searchEngines[it].first) },
                     )
-                    SettingsGroupedTile(
-                        title = "Kích thước chữ",
-                        subtitle = "${ui.browserTextZoom}%",
-                        shape = RectangleShape,
-                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
-                        onClick = { activeSheet = "zoom" },
+                    var zoomDraft by remember(ui.browserTextZoom) {
+                        mutableFloatStateOf(ui.browserTextZoom.coerceIn(70, 150).toFloat())
+                    }
+                    SliderPreference(
+                        title = "Cỡ chữ trang web",
+                        valueText = "${zoomDraft.roundToInt()}%",
+                        value = zoomDraft,
+                        onValueChange = { zoomDraft = it },
+                        onValueChangeFinished = { vm.setBrowserTextZoom(zoomDraft.roundToInt()) },
+                        valueRange = 70f..150f,
+                        steps = 15,
                     )
                     SettingsToggleTile(
                         title = "Khôi phục tab",
@@ -800,8 +804,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
             insideMargin = DpSize.Zero,
             onDismissRequest = { activeSheet = null },
             title = when (activeSheet) {
-                "search" -> "Công cụ tìm kiếm"
-                "zoom" -> "Kích thước chữ trình duyệt"
                 "filters" -> "Bộ lọc quảng cáo"
                 "permissions" -> "Quyền trang web"
                 "dns" -> "DNS tích hợp"
@@ -817,61 +819,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when (activeSheet) {
-                    "search" -> {
-                        val engines = listOf("google" to "Google", "duckduckgo" to "DuckDuckGo", "bing" to "Bing", "brave" to "Brave")
-                        SettingsPreferenceGroup {
-                            engines.forEachIndexed { idx, (id, label) ->
-                                SettingsRadioTile(
-                                    title = label,
-                                    selected = ui.browserSearchEngine.equals(id, ignoreCase = true),
-                                    shape = RectangleShape,
-                                    onClick = {
-                                        vm.setBrowserSearchEngine(id)
-                                        activeSheet = null
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    "zoom" -> {
-                        var zoomDraft by remember(ui.browserTextZoom) {
-                            mutableFloatStateOf(ui.browserTextZoom.coerceIn(70, 150).toFloat())
-                        }
-                        PreciseSliderPreference(
-                            title = "Tỉ lệ hiển thị",
-                            valueText = { "${it.roundToInt()}%" },
-                            defaultValue = 100f,
-                            inputUnit = "%",
-                            insideMargin = PaddingValues(vertical = 8.dp),
-                            value = zoomDraft,
-                            onValueChange = { zoomDraft = it },
-                            onValueChangeFinished = { vm.setBrowserTextZoom(zoomDraft.roundToInt()) },
-                            valueRange = 70f..150f,
-                            steps = 15,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(85, 100, 115, 130, 150).forEach { pct ->
-                                val active = zoomDraft.roundToInt() == pct
-                                Surface(
-                                    onClick = {
-                                        zoomDraft = pct.toFloat()
-                                        vm.setBrowserTextZoom(pct)
-                                    },
-                                    modifier = Modifier.weight(1f).height(36.dp),
-                                    shape = CircleShape,
-                                    color = if (active) cs.primary else cs.surfaceVariant,
-                                    contentColor = if (active) cs.onPrimary else cs.onSurface,
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("$pct%", style = MiuixTheme.textStyles.footnote2)
-                                    }
-                                }
-                            }
-                        }
-                    }
                     "filters" -> {
                         val filters = listOf(
                             Triple("easylist", "EasyList", "Chặn quảng cáo quốc tế phổ biến"),
