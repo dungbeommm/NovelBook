@@ -73,6 +73,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassCompactTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -151,6 +152,7 @@ internal fun GlassReaderTopAppBar(
     titleAlpha: () -> Float = { 1f },
     backgroundAlpha: () -> Float = { 1f },
     contentScrolled: Boolean? = null,
+    expandedContent: (@Composable () -> Unit)? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val spacedActions: @Composable RowScope.() -> Unit = {
@@ -221,11 +223,30 @@ internal fun GlassReaderTopAppBar(
                 defaultWindowInsetsPadding = false,
                 navigationIcon = navigationIcon,
                 actions = spacedActions,
+                expandedContent = expandedContent,
                 bottomContent = bottomContent,
             )
         }
     } else {
         val barColor = color.copy(alpha = color.alpha * backgroundAlpha().coerceIn(0f, 1f))
+        if (expandedContent != null) {
+            GlassCompactTopAppBar(
+                title = title,
+                modifier = Modifier.background(barColor).then(contentModifier),
+                titleColor = MiuixTheme.colorScheme.onSurface,
+                titleAlpha = titleAlpha,
+                subtitle = "",
+                scrollBehavior = scrollBehavior,
+                defaultWindowInsetsPadding = false,
+                navigationIcon = navigationIcon,
+                actions = spacedActions,
+                bottomContent = bottomContent,
+                expandedContent = expandedContent,
+                titleObstructionStart = { Dp.Unspecified },
+                titleStartProgress = { 0f },
+            )
+            return
+        }
         TopAppBar(
             modifier = Modifier.background(barColor).then(contentModifier),
             title = if (sharesNavigationRow && rail?.expanded == false) "" else title,

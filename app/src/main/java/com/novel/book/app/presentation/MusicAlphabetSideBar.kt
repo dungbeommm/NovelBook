@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -87,21 +89,26 @@ internal fun expandedMusicIndexHeaderHeight(
 internal fun MusicAlphabetIndexHeader(
     scrollBehavior: ScrollBehavior,
     indexTopBarHeight: MutableIntState,
+    compactExpandedContent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    if (useReaderWideLayout()) {
+    val wide = useReaderWideLayout()
+    if (wide && !compactExpandedContent) {
         // A non-expandable wide bar uses its own stationary scaffold padding,
         // matching Melox SmallTopAppBar.
         content()
         return
     }
-    val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+    val topInsets = if (wide) WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+        else WindowInsets.statusBars.union(WindowInsets.displayCutout)
     Box(Modifier.layout { measurable, constraints ->
         val bottom = measurable.measure(constraints)
         val expanded = expandedMusicIndexHeaderHeight(
             statusTopPx = topInsets.getTop(this),
             collapsedHeightPx = TopAppBarDefaults.CollapsedHeight.roundToPx(),
-            largeTitleBottomPaddingPx = TopAppBarDefaults.LargeTitleBottomPadding.roundToPx(),
+            largeTitleBottomPaddingPx = if (compactExpandedContent) {
+                (TopAppBarDefaults.CollapsedHeight + 6.dp).roundToPx() - TopAppBarDefaults.CollapsedHeight.roundToPx()
+            } else TopAppBarDefaults.LargeTitleBottomPadding.roundToPx(),
             bottomContentHeightPx = bottom.height,
             heightOffsetLimit = scrollBehavior.state.heightOffsetLimit,
         )

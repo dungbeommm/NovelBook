@@ -1189,6 +1189,17 @@ private fun ReaderTabs(
     val musicIndexTopBarHeight = remember(musicHeader.scrollBehavior, musicIndexWide, LocalDensity.current) {
         mutableIntStateOf(0)
     }
+    // Melox TopBarScrollContent.kt reads the visible LazyLayout's actual
+    // canScrollBackward. Programmatic A-Z jumps do not dispatch nested scroll.
+    val musicContentScrolled by remember(vm.music, musicList, musicAlbumGrid, musicArtistList) {
+        derivedStateOf {
+            when {
+                vm.music.browsingGroups && vm.music.category == 1 -> musicAlbumGrid.canScrollBackward
+                vm.music.browsingGroups && vm.music.category == 2 -> musicArtistList.canScrollBackward
+                else -> musicList.canScrollBackward
+            }
+        }
+    }
     val hasGlassRail = LocalReaderNavigationRail.current != null
     val searchOpen = ui.currentTab == Tab.SEARCH
     LaunchedEffect(searchOpen) {
@@ -1282,6 +1293,7 @@ private fun ReaderTabs(
                             filmSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
+                        contentScrolled = if (headerTab == Tab.MUSIC) musicContentScrolled else null,
                         actions = {
                             when (headerTab) {
                                 Tab.MUSIC -> MusicActions(vm.music)

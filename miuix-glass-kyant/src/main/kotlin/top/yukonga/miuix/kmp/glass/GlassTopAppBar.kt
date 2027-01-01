@@ -383,6 +383,7 @@ fun GlassTopAppBar(
     showAlternateButtons: Boolean? = null,
     alternateNavigationIcon: (@Composable () -> Unit)? = null,
     alternateActions: (@Composable RowScope.() -> Unit)? = null,
+    expandedContent: (@Composable () -> Unit)? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val contentScrolled by remember(isContentScrolled, scrollBehavior) {
@@ -521,53 +522,78 @@ fun GlassTopAppBar(
         CompositionLocalProvider(
             LocalGlassHeaderContext provides topBarContext,
         ) {
-            BlurTopAppBar(
-                title = title,
-                modifier = if (defaultWindowInsetsPadding) {
-                    contentModifier.windowInsetsPadding(glassBarWindowInsets().only(WindowInsetsSides.Top))
-                } else {
-                    contentModifier
-                },
-                titleAlpha = titleAlpha,
-                expandable = expandable,
-                largeTitle = largeTitle,
-                titleBlurRadius = titleBlurRadius,
-                subtitle = subtitle,
-                color = Color.Transparent,
-                scrollBehavior = scrollBehavior,
-                defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-                navigationIconPadding = GlassTopAppBarDefaults.HorizontalPadding,
-                actionIconPadding = GlassTopAppBarDefaults.HorizontalPadding,
-                centerObstructionStart = centerObstructionStart,
-                navigationIcon = {
-                    GlassTopAppBarButtons(
-                        alternate = alternateNavigationIcon.takeUnless { showAlternateButtons == false },
-                        alignEnd = false,
-                        regular = navigationIcon,
-                    )
-                },
-                actions = {
-                    GlassTopAppBarButtons(
-                        alternate = alternateActions.takeUnless { showAlternateButtons == false }?.let { slot ->
-                            { Row(verticalAlignment = Alignment.CenterVertically, content = slot) }
-                        },
-                        alignEnd = true,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
-                    }
-                },
-                bottomContent = {
-                    Box(
-                        modifier = Modifier.layout { measurable, constraints ->
+            if (expandedContent != null) {
+                GlassCompactTopAppBar(
+                    title = title,
+                    modifier = contentModifier,
+                    titleColor = MiuixTheme.colorScheme.onSurface,
+                    titleAlpha = titleAlpha,
+                    subtitle = subtitle,
+                    scrollBehavior = scrollBehavior,
+                    defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+                    navigationIcon = navigationIcon,
+                    actions = actions,
+                    bottomContent = {
+                        Box(Modifier.layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
                             measurements.bottomContentHeight = placeable.height
                             layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-                        },
-                    ) {
-                        bottomContent()
-                    }
-                },
-            )
+                        }) { bottomContent() }
+                    },
+                    expandedContent = expandedContent,
+                    titleBlurRadius = titleBlurRadius,
+                    titleObstructionStart = { centerObstructionStart },
+                    titleStartProgress = { 0f },
+                )
+            } else {
+                BlurTopAppBar(
+                    title = title,
+                    modifier = if (defaultWindowInsetsPadding) {
+                        contentModifier.windowInsetsPadding(glassBarWindowInsets().only(WindowInsetsSides.Top))
+                    } else {
+                        contentModifier
+                    },
+                    titleAlpha = titleAlpha,
+                    expandable = expandable,
+                    largeTitle = largeTitle,
+                    titleBlurRadius = titleBlurRadius,
+                    subtitle = subtitle,
+                    color = Color.Transparent,
+                    scrollBehavior = scrollBehavior,
+                    defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+                    navigationIconPadding = GlassTopAppBarDefaults.HorizontalPadding,
+                    actionIconPadding = GlassTopAppBarDefaults.HorizontalPadding,
+                    centerObstructionStart = centerObstructionStart,
+                    navigationIcon = {
+                        GlassTopAppBarButtons(
+                            alternate = alternateNavigationIcon.takeUnless { showAlternateButtons == false },
+                            alignEnd = false,
+                            regular = navigationIcon,
+                        )
+                    },
+                    actions = {
+                        GlassTopAppBarButtons(
+                            alternate = alternateActions.takeUnless { showAlternateButtons == false }?.let { slot ->
+                                { Row(verticalAlignment = Alignment.CenterVertically, content = slot) }
+                            },
+                            alignEnd = true,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+                        }
+                    },
+                    bottomContent = {
+                        Box(
+                            modifier = Modifier.layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                measurements.bottomContentHeight = placeable.height
+                                layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                            },
+                        ) {
+                            bottomContent()
+                        }
+                    },
+                )
+            }
         }
     }
 }

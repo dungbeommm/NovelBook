@@ -3,6 +3,7 @@ package com.novel.book.app.presentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import top.yukonga.miuix.kmp.basic.TopAppBarState
 
 class MusicAlphabetSideBarTest {
     @Test fun keepsAllSectionsAndVietnameseInitials() {
@@ -36,6 +37,21 @@ class MusicAlphabetSideBarTest {
         assertEquals(128, expandedMusicIndexHeaderHeight(24, 52, 4, 48, 0f))
         assertNull(expandedMusicIndexHeaderHeight(24, 52, 4, 48, -Float.MAX_VALUE))
         assertNull(expandedMusicIndexHeaderHeight(24, 52, 4, 48, Float.NaN))
+    }
+
+    @Test fun alphabetJumpCollapsesAndRestoresExpandedDetailHero() {
+        // Measured expanded artist/album content is the collapse range.
+        val state = TopAppBarState(-120f, 0f, 0f)
+        val expandedIndexTop = expandedMusicIndexHeaderHeight(24, 52, 6, 52, state.heightOffsetLimit)
+        assertEquals(254, expandedIndexTop)
+        syncMusicAlphabetJumpTopBar(state, isPinned = false, canScrollBackward = true)
+        assertEquals(-120f, state.heightOffset, 0f)
+        assertEquals(1f, state.collapsedFraction, 0f)
+        assertEquals(expandedIndexTop, expandedMusicIndexHeaderHeight(24, 52, 6, 52, state.heightOffsetLimit))
+        syncMusicAlphabetJumpTopBar(state, isPinned = false, canScrollBackward = false)
+        assertEquals(0f, state.heightOffset, 0f)
+        assertEquals(0f, state.contentOffset, 0f)
+        assertEquals(expandedIndexTop, expandedMusicIndexHeaderHeight(24, 52, 6, 52, state.heightOffsetLimit))
     }
 
     @Test fun compactHeightStillMapsAllSections() {

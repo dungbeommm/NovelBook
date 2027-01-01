@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -115,8 +116,21 @@ internal fun MusicLibraryDetailPage(
     val trackList = rememberLazyListState()
     val artistList = rememberLazyListState()
     val albumGrid = rememberLazyGridState()
+    // Matching Melox's visible-list driven TopBarScrollContent, use lazy state
+    // rather than a scroll delta. An alphabet scrollToItem does not dispatch
+    // nested scroll deltas, so its content overlap must come from the list.
+    val contentScrolled by remember(trackList, artistList, albumGrid, route) {
+        derivedStateOf {
+            when {
+                tab == 0 -> trackList.canScrollBackward
+                route is MusicDetailRoute.Artist -> albumGrid.canScrollBackward
+                else -> artistList.canScrollBackward
+            }
+        }
+    }
     val colors = MiuixTheme.colorScheme
     val scrollBehavior = MiuixScrollBehavior()
+    val indexTopBarHeight = remember(route, LocalDensity.current) { mutableIntStateOf(0) }
     val haptics = rememberHaptics()
     val bottomInset = LocalBottomBarInset.current
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -135,15 +149,25 @@ internal fun MusicLibraryDetailPage(
                     title = title,
                     expandable = false,
                     scrollBehavior = scrollBehavior,
+                    contentScrolled = contentScrolled,
                     navigationIcon = {
                         ReaderGlassHeaderButton(onClick = { haptics.back(); onBack() }) {
                             Icon(ReaderIcons.Back, "Quay lại", tint = colors.onSurface)
                         }
                     },
-                    bottomContent = {
-                        if (exists) Column(Modifier.fillMaxWidth()) {
+                    // Melox LibraryDetailScreens: expandedContent is the actual
+                    // collapsible hero. The small title fades/slides into its center;
+                    // only tabs belong in the fixed bottomContent.
+                    expandedContent = if (exists) {
+                        {
                             if (album != null) MusicAlbumDetailHeader(album)
                             if (artist != null) MusicArtistDetailHeader(artist)
+                        }
+                    } else null,
+                    bottomContent = {
+                        if (exists) MusicAlphabetIndexHeader(
+                            scrollBehavior, indexTopBarHeight, compactExpandedContent = true,
+                        ) {
                             ReaderFilterTabs(
                                 tabs, tab, selectTab,
                                 Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 6.dp),
@@ -163,10 +187,10 @@ internal fun MusicLibraryDetailPage(
                     if (tab == 0) artistTrackIndex else artistAlbumIndex
                 } else emptyMap()
                 val showIndex = index.isNotEmpty()
-                // The detail header is native non-expandable; its measured top
-                // padding is stationary. Keep index insets independent of list gutters.
+                // Use the expanded hero+tabs height for the stationary index;
+                // the list continues to receive the live collapsing padding.
                 val indexPadding = rememberMusicAlphabetIndexPadding(
-                    pagePadding, null, maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset),
+                    pagePadding, indexTopBarHeight, maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset),
                 )
                 val visiblePadding = PaddingValues(
                     top = pagePadding.calculateTopPadding() + 6.dp,
