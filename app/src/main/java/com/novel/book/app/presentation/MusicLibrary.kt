@@ -23,15 +23,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.novel.book.app.R
-import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.VerticalSlider
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.activity.compose.BackHandler
@@ -437,11 +433,12 @@ internal fun MusicLibrary(
         map
     }
     val headerCount = if (group == null) 0 else 1
+    val showIndex = query.isBlank() && index.isNotEmpty()
     Box(Modifier.fillMaxSize()) {
         ReaderPullToRefresh(scrollBehavior = header.scrollBehavior, busy = music.loading, enabled = music.granted,
             headerInset = top, onRefresh = music::pullRefresh) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
-                contentPadding = PaddingValues(top = top, bottom = bottom + 24.dp)) {
+                contentPadding = PaddingValues(end = if (showIndex && !grouping) 4.dp else 0.dp, top = top, bottom = bottom + 24.dp)) {
                 if (group != null) item {
                     Row(Modifier.padding(horizontal = ReaderPageGutter), verticalAlignment = Alignment.CenterVertically) {
                         ReaderIconButton(onClick = { music.group = null; music.playlistFilter = null }) { Icon(ReaderIcons.Back, "Trở lại") }
@@ -492,10 +489,17 @@ internal fun MusicLibrary(
                 }
             }
         }
-        if (index.size > 1) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(top = top, bottom = bottom)) {
-                MusicIndex(index, headerCount, { list.firstVisibleItemIndex }, { list.requestScrollToItem(it) })
-            }
+        if (showIndex) {
+            MusicListAlphabetSideBar(
+                index = index,
+                itemCount = if (grouping) names.size else visible.size,
+                listState = list,
+                scrollBehavior = header.scrollBehavior,
+                contentPadding = PaddingValues(top = top, bottom = bottom),
+                modifier = Modifier.align(Alignment.TopEnd),
+                descending = descending,
+                leadingItems = headerCount,
+            )
         }
         val currentIndex = remember(visible, music.current) { visible.indexOfFirst { it.id == music.current?.id } }
         if (currentIndex >= 0) ReaderIconButton(
@@ -558,7 +562,7 @@ private fun MusicGroupedLibrary(
         if (query.isBlank()) {
             if (album && albumConfig.field in setOf(MusicAlbumSortField.ALBUM, MusicAlbumSortField.ALBUM_ARTIST)) {
                 albums.forEachIndexed { i, group ->
-                    map.putIfAbsent(albumAlphabetInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
+                    map.putIfAbsent(musicInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
                 }
             } else if (!album && artistConfig.field == MusicArtistSortField.NAME) {
                 artists.forEachIndexed { i, group -> map.putIfAbsent(musicInitial(group.name), i) }
@@ -582,7 +586,7 @@ private fun MusicGroupedLibrary(
             lastQuery = query
         }
     }
-    val showIndex = if (album) index.isNotEmpty() else index.size > 1
+    val showIndex = index.isNotEmpty()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Melox keeps album gutters symmetric; the narrow alphabet bar overlays
         // the trailing margin rather than taking width from the final column.
@@ -608,7 +612,7 @@ private fun MusicGroupedLibrary(
                 LazyColumn(
                     state = artistList,
                     modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
-                    contentPadding = PaddingValues(end = if (showIndex) MusicIndexContentEndPadding - 28.dp else 0.dp, top = top + 12.dp, bottom = bottom + 24.dp),
+                    contentPadding = PaddingValues(top = top + 12.dp, bottom = bottom + 24.dp),
                 ) {
                     items(artists, key = { it.key }, contentType = { "artist" }) { group ->
                         MusicArtistListItem(group, onClick = {
@@ -623,7 +627,7 @@ private fun MusicGroupedLibrary(
                 Modifier.align(Alignment.Center).padding(horizontal = 20.dp))
         }
         if (showIndex && album) {
-            MusicAlbumAlphabetSideBar(
+            MusicAlphabetSideBar(
                 sectionIndexMap = index,
                 itemCount = albums.size,
                 scrollStateKey = albumGrid,
@@ -633,80 +637,19 @@ private fun MusicGroupedLibrary(
                 scrollBehavior = header.scrollBehavior,
                 contentPadding = PaddingValues(top = top, bottom = bottom),
                 modifier = Modifier.align(Alignment.TopEnd),
-                sections = if (albumConfig.descending) AlbumAlphabetSections.asReversed() else AlbumAlphabetSections,
+                sections = musicAlphabetSections(albumConfig.descending),
             )
         } else if (showIndex) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(top = top, bottom = bottom)) {
-                MusicIndex(index, 0,
-                    firstVisibleIndex = { artistList.firstVisibleItemIndex },
-                    requestScroll = { artistList.requestScrollToItem(it) })
-            }
+            MusicListAlphabetSideBar(
+                index = index,
+                itemCount = artists.size,
+                listState = artistList,
+                scrollBehavior = header.scrollBehavior,
+                contentPadding = PaddingValues(top = top, bottom = bottom),
+                modifier = Modifier.align(Alignment.TopEnd),
+                descending = artistConfig.descending,
+            )
         }
-    }
-}
-
-// Reserve the actual 26dp draggable lane plus 8dp breathing room.
-internal val MusicIndexLaneWidth = 26.dp
-internal val MusicIndexContentEndPadding = MusicIndexLaneWidth + 8.dp
-
-@Composable
-internal fun MusicIndex(index: Map<String, Int>, headerCount: Int,
-    firstVisibleIndex: () -> Int, requestScroll: (Int) -> Unit,
-) {
-    if (index.size < 2) return
-    val entries = remember(index) { index.entries.toList() }
-    val colors = MiuixTheme.colorScheme
-    var touched by remember(entries) { mutableIntStateOf(-1) }
-    val currentIndex by rememberUpdatedState(firstVisibleIndex)
-    val current by remember(entries, headerCount) {
-        derivedStateOf {
-            entries.indexOfLast { it.value + headerCount <= currentIndex() }.coerceAtLeast(0)
-        }
-    }
-    val selected = (if (touched >= 0) touched else current).coerceIn(entries.indices)
-    BoxWithConstraints(Modifier.width(MusicIndexLaneWidth).heightIn(max = (entries.size * 17).dp).fillMaxHeight()) {
-        val cell = maxHeight / entries.size
-        if (touched in entries.indices) {
-            Box(Modifier.offset {
-                IntOffset((-58).dp.roundToPx(), (cell * touched + cell / 2 - 23.dp).roundToPx())
-            }.requiredSize(46.dp).background(colors.primary, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                Text(entries[touched].key, color = colors.onPrimary, style = MiuixTheme.textStyles.title3)
-            }
-        }
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            entries.forEachIndexed { i, entry ->
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text(entry.key, fontSize = minOf(11f, cell.value * .8f).sp, maxLines = 1,
-                        lineHeight = minOf(13f, cell.value).sp,
-                        color = if (selected == i) colors.primary else colors.onSurfaceVariantSummary)
-                }
-            }
-        }
-        VerticalSlider(
-            value = selected.toFloat(),
-            onValueChange = { position ->
-                val next = position.roundToInt().coerceIn(entries.indices)
-                if (next != touched) {
-                    touched = next
-                    requestScroll(entries[next].value + headerCount)
-                }
-            },
-            onValueChangeFinished = { touched = -1 },
-            valueRange = 0f..entries.lastIndex.toFloat(), steps = entries.size - 2,
-            reverseDirection = true, width = MusicIndexLaneWidth,
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0f }
-                .semantics { contentDescription = "Chuyển tới chữ cái"; stateDescription = entries[selected].key },
-        )
-    }
-}
-
-internal fun musicInitial(title: String): String {
-    val letter = java.text.Normalizer.normalize(title.trimStart(), java.text.Normalizer.Form.NFD)
-        .firstOrNull()?.uppercaseChar()
-    return when (letter) {
-        'Đ' -> "D"
-        in 'A'..'Z' -> letter.toString()
-        else -> "#"
     }
 }
 

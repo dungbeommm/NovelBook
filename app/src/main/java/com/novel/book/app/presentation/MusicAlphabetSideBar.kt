@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -55,13 +56,13 @@ import top.yukonga.miuix.kmp.basic.TopAppBarState
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal val AlbumAlphabetSideBarWidth = 20.dp
+internal val MusicAlphabetSideBarWidth = 20.dp
 
-internal val AlbumAlphabetSections =
+internal val MusicAlphabetSections =
     listOf("0") + ('A'..'Z').map(Char::toString) + listOf("#")
 
 @Composable
-internal fun MusicAlbumAlphabetSideBar(
+internal fun MusicAlphabetSideBar(
     sectionIndexMap: Map<String, Int>,
     itemCount: Int,
     scrollStateKey: Any,
@@ -71,7 +72,7 @@ internal fun MusicAlbumAlphabetSideBar(
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    sections: List<String> = AlbumAlphabetSections,
+    sections: List<String> = MusicAlphabetSections,
 ) {
     val haptics = rememberHaptics()
     val density = LocalDensity.current
@@ -88,7 +89,7 @@ internal fun MusicAlbumAlphabetSideBar(
     val currentScrollToItem by rememberUpdatedState(scrollToItem)
     val currentScrollBehavior by rememberUpdatedState(scrollBehavior)
 
-    LaunchedEffect(sectionIndexMap, itemCount, scrollStateKey) {
+    LaunchedEffect(sectionIndexMap, itemCount, scrollStateKey, sections) {
         scrollJob?.cancel()
         scrollJob = null
         selectedIndex = -1
@@ -104,7 +105,7 @@ internal fun MusicAlbumAlphabetSideBar(
 
         val maxIndex = currentItemCount - 1
         if (maxIndex < 0) return
-        val targetIndex = findAlbumAlphabetTargetIndex(section, currentSectionIndexMap, sections)
+        val targetIndex = findMusicAlphabetTargetIndex(section, currentSectionIndexMap, sections)
             .coerceIn(0, maxIndex)
         scrollJob?.cancel()
         scrollJob = scope.launch {
@@ -113,11 +114,11 @@ internal fun MusicAlbumAlphabetSideBar(
                 if (latestMaxIndex < 0) return@launch
                 val destination = targetIndex.coerceAtMost(latestMaxIndex)
                 val behavior = currentScrollBehavior
-                syncAlbumAlphabetJumpTopBar(behavior.state, behavior.isPinned, destination > 0)
+                syncMusicAlphabetJumpTopBar(behavior.state, behavior.isPinned, destination > 0)
                 if (!currentIsAtTarget(destination)) {
                     currentScrollToItem(destination)
                 }
-                syncAlbumAlphabetJumpTopBar(behavior.state, behavior.isPinned, currentCanScrollBackward())
+                syncMusicAlphabetJumpTopBar(behavior.state, behavior.isPinned, currentCanScrollBackward())
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: IndexOutOfBoundsException) {
@@ -135,7 +136,7 @@ internal fun MusicAlbumAlphabetSideBar(
 
         val slotCount = (maxHeight / preferredCellHeight).toInt()
         val ranges = remember(sections.size, slotCount) {
-            albumAlphabetSectionRanges(sections.size, slotCount)
+            musicAlphabetSectionRanges(sections.size, slotCount)
         }
         val currentRanges by rememberUpdatedState(ranges)
         val cellSize = with(density) {
@@ -159,14 +160,14 @@ internal fun MusicAlbumAlphabetSideBar(
             Box(modifier = Modifier.width(12.dp))
             Column(
                 modifier = Modifier
-                    .width(AlbumAlphabetSideBarWidth)
+                    .width(MusicAlphabetSideBarWidth)
                     .height(barHeight)
                     .pointerInput(sections, sectionIndexMap, scrollStateKey) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
                             var dragged = false
-                            updateSelection(albumAlphabetItemIndexAt(down.position.y, size.height, currentRanges))
+                            updateSelection(musicAlphabetItemIndexAt(down.position.y, size.height, currentRanges))
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -181,7 +182,7 @@ internal fun MusicAlbumAlphabetSideBar(
                                         dragged = true
                                     }
                                     if (dragged) {
-                                        updateSelection(albumAlphabetItemIndexAt(change.position.y, size.height, currentRanges))
+                                        updateSelection(musicAlphabetItemIndexAt(change.position.y, size.height, currentRanges))
                                     }
                                 }
                             } finally {
@@ -206,7 +207,7 @@ internal fun MusicAlbumAlphabetSideBar(
     }
 }
 
-internal fun syncAlbumAlphabetJumpTopBar(state: TopAppBarState, isPinned: Boolean, canScrollBackward: Boolean) {
+internal fun syncMusicAlphabetJumpTopBar(state: TopAppBarState, isPinned: Boolean, canScrollBackward: Boolean) {
     if (isPinned) return
     if (canScrollBackward) {
         val limit = state.heightOffsetLimit
@@ -266,7 +267,7 @@ private fun AlphabetCell(
     }
 
     Box(
-        modifier = Modifier.width(AlbumAlphabetSideBarWidth).height(size),
+        modifier = Modifier.width(MusicAlphabetSideBarWidth).height(size),
         contentAlignment = Alignment.Center,
     ) {
         AlphabetText(
@@ -292,7 +293,7 @@ private fun AlphabetText(text: String, style: TextStyle, color: Color) {
 }
 
 // The first and last sections flank the letter range.
-internal fun albumAlphabetSectionRanges(sectionCount: Int, slots: Int): List<IntRange> {
+internal fun musicAlphabetSectionRanges(sectionCount: Int, slots: Int): List<IntRange> {
     if (slots >= sectionCount || sectionCount <= 5) {
         return (0 until sectionCount).map { it..it }
     }
@@ -312,7 +313,7 @@ internal fun albumAlphabetSectionRanges(sectionCount: Int, slots: Int): List<Int
     }
 }
 
-internal fun albumAlphabetItemIndexAt(y: Float, height: Int, ranges: List<IntRange>): Int {
+internal fun musicAlphabetItemIndexAt(y: Float, height: Int, ranges: List<IntRange>): Int {
     if (height <= 0) return 0
     val position = (y / height * ranges.size).coerceIn(0f, ranges.size.toFloat())
     val slot = position.toInt().coerceAtMost(ranges.lastIndex)
@@ -321,10 +322,10 @@ internal fun albumAlphabetItemIndexAt(y: Float, height: Int, ranges: List<IntRan
         .coerceAtMost(range.last)
 }
 
-internal fun findAlbumAlphabetTargetIndex(
+internal fun findMusicAlphabetTargetIndex(
     section: String,
     sectionIndexMap: Map<String, Int>,
-    sections: List<String> = AlbumAlphabetSections,
+    sections: List<String> = MusicAlphabetSections,
 ): Int {
     if (sectionIndexMap.isEmpty()) return 0
     sectionIndexMap[section]?.let { return it }
@@ -344,6 +345,49 @@ internal fun findAlbumAlphabetTargetIndex(
 }
 
 
-// Melox has a dedicated numeric section rather than treating digits as #.
-internal fun albumAlphabetInitial(title: String): String =
-    if (title.trimStart().firstOrNull()?.isDigit() == true) "0" else musicInitial(title)
+// Melox has a dedicated numeric section. Normalize Vietnamese accents consistently.
+internal fun musicInitial(title: String): String {
+    val letter = java.text.Normalizer.normalize(title.trimStart(), java.text.Normalizer.Form.NFD)
+        .firstOrNull()?.uppercaseChar()
+    return when {
+        letter == 'Đ' -> "D"
+        letter?.isDigit() == true -> "0"
+        letter != null && letter in 'A'..'Z' -> letter.toString()
+        else -> "#"
+    }
+}
+
+internal fun musicAlphabetSections(descending: Boolean): List<String> =
+    if (descending) MusicAlphabetSections.asReversed() else MusicAlphabetSections
+
+internal fun offsetMusicAlphabetIndices(index: Map<String, Int>, leadingItems: Int): Map<String, Int> =
+    if (leadingItems == 0) index else index.mapValues { (_, position) -> position + leadingItems }
+
+// Same Melox sidebar for all lazy lists. Include any leading header row in the
+// scroll target and item count; grids use the identical underlying component.
+@Composable
+internal fun MusicListAlphabetSideBar(
+    index: Map<String, Int>,
+    itemCount: Int,
+    listState: LazyListState,
+    scrollBehavior: ScrollBehavior,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    descending: Boolean = false,
+    leadingItems: Int = 0,
+) {
+    val sectionIndexMap = remember(index, leadingItems) { offsetMusicAlphabetIndices(index, leadingItems) }
+    val sections = remember(descending) { musicAlphabetSections(descending) }
+    MusicAlphabetSideBar(
+        sectionIndexMap = sectionIndexMap,
+        itemCount = itemCount + leadingItems,
+        scrollStateKey = listState,
+        isAtTarget = { target -> listState.firstVisibleItemIndex == target && listState.firstVisibleItemScrollOffset == 0 },
+        canScrollBackward = { listState.canScrollBackward },
+        scrollToItem = { listState.scrollToItem(it) },
+        scrollBehavior = scrollBehavior,
+        contentPadding = contentPadding,
+        modifier = modifier,
+        sections = sections,
+    )
+}

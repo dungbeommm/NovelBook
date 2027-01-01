@@ -100,7 +100,7 @@ internal fun MusicLibraryDetailPage(
         linkedMapOf<String, Int>().apply {
             if (albumConfig.field == MusicAlbumSortField.ALBUM || albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) {
                 artistAlbums.forEachIndexed { i, group ->
-                    putIfAbsent(albumAlphabetInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
+                    putIfAbsent(musicInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
                 }
             }
         }
@@ -162,11 +162,11 @@ internal fun MusicLibraryDetailPage(
                 val index = if (artist != null) {
                     if (tab == 0) artistTrackIndex else artistAlbumIndex
                 } else emptyMap()
-                val showIndex = if (tab == 1) index.isNotEmpty() else index.size > 1
+                val showIndex = index.isNotEmpty()
                 val visiblePadding = PaddingValues(
                     top = pagePadding.calculateTopPadding() + 6.dp,
                     bottom = maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset) + 12.dp,
-                    end = if (showIndex && tab == 0) MusicIndexContentEndPadding - 16.dp else 0.dp,
+                    end = if (showIndex && tab == 0) 4.dp else 0.dp,
                 )
                 if (!exists) {
                     MusicDetailEmptyState("Không còn nội dung này", visiblePadding)
@@ -237,7 +237,7 @@ internal fun MusicLibraryDetailPage(
                     }
                 }
                 if (showIndex && tab == 1) {
-                    MusicAlbumAlphabetSideBar(
+                    MusicAlphabetSideBar(
                         sectionIndexMap = index,
                         itemCount = artistAlbums.size,
                         scrollStateKey = albumGrid,
@@ -247,17 +247,17 @@ internal fun MusicLibraryDetailPage(
                         scrollBehavior = scrollBehavior,
                         contentPadding = PaddingValues(top = visiblePadding.calculateTopPadding(), bottom = visiblePadding.calculateBottomPadding()),
                         modifier = Modifier.align(Alignment.TopEnd),
-                        sections = if (albumConfig.descending) AlbumAlphabetSections.asReversed() else AlbumAlphabetSections,
+                        sections = musicAlphabetSections(albumConfig.descending),
                     )
                 } else if (showIndex) {
-                    Box(Modifier.align(Alignment.CenterEnd).padding(
-                        top = visiblePadding.calculateTopPadding(), bottom = visiblePadding.calculateBottomPadding(),
-                    )) {
-                        MusicIndex(index, 0,
-                            firstVisibleIndex = { trackList.firstVisibleItemIndex },
-                            requestScroll = { trackList.requestScrollToItem(it) },
-                        )
-                    }
+                    MusicListAlphabetSideBar(
+                        index = index,
+                        itemCount = orderedTracks.size,
+                        listState = trackList,
+                        scrollBehavior = scrollBehavior,
+                        contentPadding = PaddingValues(top = visiblePadding.calculateTopPadding(), bottom = visiblePadding.calculateBottomPadding()),
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
                 }
             }
         }

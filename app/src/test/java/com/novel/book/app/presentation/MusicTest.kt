@@ -198,7 +198,7 @@ class MusicTest {
     @Test fun vietnameseInitialsAndQuality() {
         assertEquals("D", musicInitial(" Đêm"))
         assertEquals("A", musicInitial("Ấm"))
-        assertEquals("#", musicInitial("123"))
+        assertEquals("0", musicInitial("123"))
         assertEquals("SQ", musicQuality("music.FLAC", 0))
         assertEquals("HQ", musicQuality("music.mp3", 320000))
         assertNull(musicQuality("unknown.m4a", 0))
