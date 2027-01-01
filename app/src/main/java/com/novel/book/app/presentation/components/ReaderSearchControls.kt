@@ -429,6 +429,7 @@ internal fun ReaderSearchField(
     inputModifier: Modifier = Modifier,
     clearOnCancel: Boolean = true,
     headerState: ReaderSearchHeaderState? = null,
+    onCancel: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val requestFocus = remember { FocusRequester() }
@@ -545,7 +546,8 @@ internal fun ReaderSearchField(
                 text = "Huỷ",
                 modifier = Modifier.readerPressClick {
                     collapse()
-                    if (clearOnCancel) updateInput(TextFieldValue())
+                    if (onCancel != null) onCancel()
+                    else if (clearOnCancel) updateInput(TextFieldValue())
                 }.padding(start = 12.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
                 color = colors.primary,
             )

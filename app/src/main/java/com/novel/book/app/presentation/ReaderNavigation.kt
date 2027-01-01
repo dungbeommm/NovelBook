@@ -368,7 +368,17 @@ internal fun ReaderNavigation(
                                 vm.music.query = ""
                                 vm.music.playlistFilter = null
                                 vm.music.category = category
-                                vm.music.group = group
+                                vm.music.group = if (category == 3) group else null
+                                val route = when (category) {
+                                    1 -> MusicDetailRoute.Album(musicAlbumGroupKey(selected.album, selected.albumArtist))
+                                    2 -> groupMusicArtists(listOf(selected)).firstOrNull()?.let { MusicDetailRoute.Artist(it.key) }
+                                    else -> null
+                                }
+                                if (route != null) {
+                                    val stack = vm.music.detailRoutes
+                                    val existing = stack.indexOf(route)
+                                    vm.music.detailRoutes = if (existing >= 0) stack.take(existing + 1) else stack + route
+                                } else vm.music.detailRoutes = emptyList()
                                 vm.setTab(Tab.MUSIC)
                             }
                         }
@@ -425,9 +435,39 @@ private fun ReaderNavigationContent(
         VideoShelf.HISTORY -> historyFilmQuery
     }
     val musicList = rememberLazyListState()
+    val musicAlbumGrid = rememberLazyGridState()
+    val musicArtistList = rememberLazyListState()
     val musicHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
-        musicList.searchHeaderPosition(vm.music.category to vm.music.group)
+        val page = vm.music.category to vm.music.group
+        when {
+            vm.music.browsingGroups && vm.music.category == 1 -> musicAlbumGrid.searchHeaderPosition(page)
+            vm.music.browsingGroups && vm.music.category == 2 -> musicArtistList.searchHeaderPosition(page)
+            else -> musicList.searchHeaderPosition(page)
+        }
     }
+    val musicDetailRoute = vm.music.detailRoutes.lastOrNull()
+    val musicDetailOpen = ui.currentTab == Tab.MUSIC && musicDetailRoute != null
+    var retainedMusicDetail by remember { mutableStateOf<MusicDetailRoute?>(null) }
+    SideEffect { if (musicDetailOpen) retainedMusicDetail = musicDetailRoute }
+    val musicDetailStates = rememberSaveableStateHolder()
+    fun musicDetailKey(route: MusicDetailRoute) =
+        (if (route is MusicDetailRoute.Album) "album:" else "artist:") + route.key
+    var previousMusicStack by remember { mutableStateOf(emptyList<MusicDetailRoute>()) }
+    LaunchedEffect(vm.music.detailRoutes) {
+        val stack = vm.music.detailRoutes
+        (previousMusicStack - stack.toSet()).forEach { musicDetailStates.removeState(musicDetailKey(it)) }
+        previousMusicStack = stack
+    }
+    val closeMusicDetail: () -> Unit = {
+        vm.music.detailRoutes = vm.music.detailRoutes.dropLast(1)
+    }
+    val openMusicDetail: (MusicDetailRoute) -> Unit = { route ->
+        val stack = vm.music.detailRoutes
+        val existing = stack.indexOf(route)
+        vm.music.detailRoutes = if (existing >= 0) stack.take(existing + 1) else stack + route
+    }
+    var musicSearchRequested by rememberSaveable { mutableStateOf(false) }
+    var filmSearchRequested by rememberSaveable { mutableStateOf(false) }
     val filmScroll = if (ui.videoUnlocked) MiuixScrollBehavior() else null
     val filmSearchHeader = if (filmScroll != null) rememberReaderSearchHeader(filmScroll) {
         filmGrid.searchHeaderPosition(filmPage.shelf to filmPage.source)
@@ -436,11 +476,27 @@ private fun ReaderNavigationContent(
         filmPage.sources.isNotEmpty(), filmPage.library.saved.isNotEmpty(), filmPage.library.history.isNotEmpty())
     val filmFocusManager = LocalFocusManager.current
     val filmKeyboard = LocalSoftwareKeyboardController.current
-    val closeFilmSearch = {
-        if (filmSearchHeader?.isSearching == true) {
-            filmSearchHeader.close()
+    val closeMusicSearch: () -> Unit = {
+        musicSearchRequested = false
+        musicHeader.close()
+        vm.music.query = ""
+        filmFocusManager.clearFocus(force = true)
+        filmKeyboard?.hide()
+    }
+    fun closeFilmSearch(clearQuery: Boolean = true) {
+        val wasOpen = filmSearchRequested || filmSearchHeader?.isSearching == true
+        filmSearchRequested = false
+        if (wasOpen) {
+            filmSearchHeader?.close()
             filmFocusManager.clearFocus(force = true)
             filmKeyboard?.hide()
+        }
+        if (wasOpen && clearQuery) {
+            when (filmPage.shelf) {
+                VideoShelf.HOME -> if (filmPage.query.isNotEmpty()) videoBrowser.search("")
+                VideoShelf.SAVED -> savedFilmQuery = ""
+                VideoShelf.HISTORY -> historyFilmQuery = ""
+            }
         }
     }
     val updateFilmSearch: (String) -> Unit = { value ->
@@ -455,12 +511,33 @@ private fun ReaderNavigationContent(
     val filmDetailOpen = ui.videoUnlocked && ui.currentTab == Tab.VIDEO &&
         filmBrowserState.detailRoute != null && !ui.storyDetail.isOpen
     val filmSearchOpen = ui.currentTab == Tab.VIDEO && filmSearchAvailable &&
-        !filmDetailOpen && filmSearchHeader?.isSearching == true
+        !filmDetailOpen && filmSearchRequested
     var previousFilmShelf by remember { mutableStateOf(filmPage.shelf) }
     LaunchedEffect(ui.currentTab, filmPage.shelf, filmDetailOpen, filmSearchAvailable) {
-        val shelfChanged = previousFilmShelf != filmPage.shelf
+        val oldShelf = previousFilmShelf
+        val shelfChanged = oldShelf != filmPage.shelf
         previousFilmShelf = filmPage.shelf
-        if (ui.currentTab != Tab.VIDEO || filmDetailOpen || !filmSearchAvailable || shelfChanged) closeFilmSearch()
+        if (shelfChanged) {
+            closeFilmSearch(clearQuery = false)
+            // An inactive shelf must not retain an invisible filter.
+            savedFilmQuery = ""
+            historyFilmQuery = ""
+        } else if (ui.currentTab != Tab.VIDEO || !filmSearchAvailable) closeFilmSearch()
+        else if (filmDetailOpen) {
+            filmSearchHeader?.close()
+            filmFocusManager.clearFocus(force = true)
+            filmKeyboard?.hide()
+        }
+    }
+    LaunchedEffect(ui.currentTab, musicDetailOpen) {
+        if (ui.currentTab != Tab.MUSIC) {
+            if (musicSearchRequested) closeMusicSearch()
+            vm.music.detailRoutes = emptyList()
+        } else if (musicDetailOpen) {
+            musicHeader.close()
+            filmFocusManager.clearFocus(force = true)
+            filmKeyboard?.hide()
+        }
     }
     val tabs = LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked)
     // Adding the optional page must not reinterpret the current Settings page
@@ -481,7 +558,11 @@ private fun ReaderNavigationContent(
     val presentedSearch = readerDockSearchPresentation(
         activeTab = ui.currentTab, indicatedTab = tabs[selectedPage],
         filmSearchAvailable = filmSearchAvailable, filmSearchOpen = filmSearchOpen,
-    ).let { if (it.target == ReaderDockSearchTarget.MUSIC) it.copy(open = musicHeader.isSearching) else it }
+    ).let {
+        if (musicDetailOpen && it.target == ReaderDockSearchTarget.MUSIC ||
+            filmDetailOpen && it.target == ReaderDockSearchTarget.FILM) ReaderDockSearchPresentation(ReaderDockSearchTarget.NONE, false)
+        else if (it.target == ReaderDockSearchTarget.MUSIC) it.copy(open = musicSearchRequested) else it
+    }
     val searchEnabled = pagerSettled && presentedSearch.target != ReaderDockSearchTarget.NONE &&
         presentedSearch.target == readerDockSearchTarget(ui.currentTab, filmSearchAvailable)
     val currentDockClick by rememberUpdatedState<() -> Unit> {
@@ -496,12 +577,15 @@ private fun ReaderNavigationContent(
                 ReaderDockSearchTarget.STORY ->
                     if (actualTab == Tab.SEARCH) vm.goBack() else vm.setTab(Tab.SEARCH)
                 ReaderDockSearchTarget.FILM ->
-                    if (filmSearchHeader?.isSearching == true) closeFilmSearch() else filmSearchHeader?.open()
-                ReaderDockSearchTarget.MUSIC -> if (musicHeader.isSearching) {
-                    musicHeader.close()
-                    filmFocusManager.clearFocus(force = true)
-                    filmKeyboard?.hide()
-                } else musicHeader.open()
+                    if (filmSearchRequested) closeFilmSearch() else {
+                        filmSearchRequested = true
+                        filmSearchHeader?.open()
+                    }
+                ReaderDockSearchTarget.MUSIC ->
+                    if (musicSearchRequested) closeMusicSearch() else {
+                        musicSearchRequested = true
+                        musicHeader.open()
+                    }
                 ReaderDockSearchTarget.NONE -> Unit
             }
         }
@@ -539,7 +623,12 @@ private fun ReaderNavigationContent(
             // Selecting a root while global search is open closes that route
             // first; otherwise a later Back would reopen a stale search.
             if (vm.currentUi().currentTab == Tab.SEARCH) vm.goBack()
-            if (tab != Tab.VIDEO) closeFilmSearch()
+            if (tab != Tab.VIDEO) {
+                if (filmDetailOpen) videoBrowser.closeBrowserDetail()
+                closeFilmSearch()
+            }
+            if (tab != Tab.MUSIC && musicSearchRequested) closeMusicSearch()
+            if (tab != Tab.MUSIC) vm.music.detailRoutes = emptyList()
             if (vm.currentUi().currentTab != tab) {
                 // Two taps can return to the settled tab before tabIndex ever changes.
                 navigationTarget.intValue = if (!pager.isScrollInProgress && pager.settledPage == page) -1 else page
@@ -571,7 +660,8 @@ private fun ReaderNavigationContent(
         ui.isPlayerOpen -> BackPreviewTarget.PLAYER
         ui.storyDetail.isOpen -> BackPreviewTarget.DETAIL
         filmDetailOpen -> BackPreviewTarget.VIDEO_DETAIL
-        filmSearchOpen -> null
+        musicDetailOpen -> BackPreviewTarget.MUSIC_DETAIL
+        filmSearchOpen || musicSearchRequested -> null
         ui.currentTab == Tab.SEARCH -> BackPreviewTarget.SEARCH
         else -> null
     }
@@ -647,6 +737,12 @@ private fun ReaderNavigationContent(
                 selectedLibraryStoryId = null
             } else if (previewTarget == BackPreviewTarget.VIDEO_DETAIL) {
                 videoBrowser.closeBrowserDetail()
+            } else if (previewTarget == BackPreviewTarget.MUSIC_DETAIL) {
+                closeMusicDetail()
+            } else if (musicSearchRequested && ui.currentTab == Tab.MUSIC && !ui.isPlayerOpen &&
+                ui.sheet == null && !ui.pasteOpen && ui.standaloneSettingsRoute == null &&
+                ui.novelbook.exploreExt == null && !ui.storyDetail.isOpen) {
+                closeMusicSearch()
             } else if (filmSearchOpen && ui.sheet == null && !ui.pasteOpen &&
                 ui.standaloneSettingsRoute == null && ui.novelbook.exploreExt == null && !ui.isPlayerOpen &&
                 !ui.storyDetail.isOpen) {
@@ -677,6 +773,7 @@ private fun ReaderNavigationContent(
         when (target) {
             BackPreviewTarget.DETAIL -> vm.closeStoryDetail()
             BackPreviewTarget.VIDEO_DETAIL -> videoBrowser.closeBrowserDetail()
+            BackPreviewTarget.MUSIC_DETAIL -> closeMusicDetail()
             else -> vm.goBack()
         }
     }
@@ -748,7 +845,7 @@ private fun ReaderNavigationContent(
         },
     )
 
-    LaunchedEffect(previewTarget) {
+    LaunchedEffect(previewTarget, musicDetailRoute) {
         if (previewTarget != null && previewTarget == completedPreview) completedPreview = null
     }
     fun previewModifier(layer: BackPreviewTarget): Modifier = Modifier.graphicsLayer {
@@ -822,11 +919,41 @@ private fun ReaderNavigationContent(
                             filmGrid = filmGrid,
                             musicHeader = musicHeader,
                             musicList = musicList,
+                            musicAlbumGrid = musicAlbumGrid,
+                            musicArtistList = musicArtistList,
+                            musicSearchOpen = musicSearchRequested,
+                            onCloseMusicSearch = closeMusicSearch,
+                            filmSearchOpen = filmSearchOpen,
+                            onCloseFilmSearch = { closeFilmSearch() },
                             filmSearchHeader = filmSearchHeader,
                             filmShelfQuery = filmShelfQuery,
                             onFilmSearchQuery = updateFilmSearch,
                             pagerSettled = pagerSettled,
                         )
+                    }
+                    AnimatedVisibility(
+                        visible = musicDetailOpen,
+                        enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
+                            else slideInHorizontally(pageSlideSpring) { width ->
+                                (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                            },
+                        exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
+                            else slideOutHorizontally(pageSlideSpring) { width ->
+                                (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                            },
+                    ) {
+                        val route = if (musicDetailOpen) musicDetailRoute else retainedMusicDetail
+                        if (route != null) {
+                            val stateKey = musicDetailKey(route)
+                            Box(Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.MUSIC_DETAIL)
+                                .then(previewModifier(BackPreviewTarget.MUSIC_DETAIL))) {
+                                musicDetailStates.SaveableStateProvider(stateKey) {
+                                    MusicLibraryDetailPage(vm.music, route, closeMusicDetail,
+                                        onOpenAlbum = { openMusicDetail(MusicDetailRoute.Album(it)) },
+                                        onOpenArtist = { openMusicDetail(MusicDetailRoute.Artist(it)) })
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1014,7 +1141,7 @@ private fun ReaderNavigationContent(
     DeleteDialogModal(vm, ui)
 }
 
-private enum class BackPreviewTarget { SEARCH, DETAIL, VIDEO_DETAIL, STANDALONE_SETTINGS, PLAYER }
+private enum class BackPreviewTarget { SEARCH, DETAIL, VIDEO_DETAIL, MUSIC_DETAIL, STANDALONE_SETTINGS, PLAYER }
 
 
 @Composable
@@ -1035,6 +1162,12 @@ private fun ReaderTabs(
     filmGrid: LazyGridState,
     musicHeader: ReaderSearchHeaderState,
     musicList: LazyListState,
+    musicAlbumGrid: LazyGridState,
+    musicArtistList: LazyListState,
+    musicSearchOpen: Boolean,
+    onCloseMusicSearch: () -> Unit,
+    filmSearchOpen: Boolean,
+    onCloseFilmSearch: () -> Unit,
     filmSearchHeader: ReaderSearchHeaderState?,
     filmShelfQuery: String?,
     onFilmSearchQuery: (String) -> Unit,
@@ -1061,8 +1194,8 @@ private fun ReaderTabs(
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && currentFilmState.detailRoute == null && ui.standaloneSettingsRoute == null &&
         ui.novelbook.exploreExt == null &&
         !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1) &&
-        !(ui.currentTab == Tab.VIDEO && filmSearchHeader?.isSearching == true) &&
-        !(ui.currentTab == Tab.MUSIC && musicHeader.isSearching)
+        !(ui.currentTab == Tab.VIDEO && filmSearchOpen) &&
+        !(ui.currentTab == Tab.MUSIC && (musicSearchOpen || vm.music.detailRoutes.isNotEmpty()))
     val selectedIndex by rememberUpdatedState(tabIndex)
     val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
@@ -1155,10 +1288,14 @@ private fun ReaderTabs(
                             if (headerTab == Tab.LIBRARY) {
                                 LibraryCategoryTabs(libraryCategory) { onSelectLibraryStory(null); libraryCategory = it }
                             } else if (headerTab == Tab.MUSIC) {
-                                MusicHeader(vm.music, musicHeader)
+                                MusicHeader(vm.music, musicHeader, musicSearchOpen, onCloseMusicSearch)
                             } else if (headerTab == Tab.VIDEO) {
-                                VideoBrowseHeaderTabs(filmState, videoBrowser::shelf,
-                                    filmSearchHeader, filmShelfQuery, onFilmSearchQuery)
+                                VideoBrowseHeaderTabs(filmState, { shelf ->
+                                    if (shelf != filmState.shelf) {
+                                        onCloseFilmSearch()
+                                        videoBrowser.shelf(shelf)
+                                    }
+                                }, filmSearchHeader, filmShelfQuery, onFilmSearchQuery, searchOpen = filmSearchOpen, onCloseSearch = onCloseFilmSearch)
                             }
                         },
                     )
@@ -1169,7 +1306,8 @@ private fun ReaderTabs(
                         HorizontalPager(
                             state = pager,
                             modifier = Modifier.fillMaxSize().then(
-                                if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
+                                if (searchOpen || vm.music.detailRoutes.isNotEmpty() && ui.currentTab == Tab.MUSIC)
+                                    Modifier.clearAndSetSemantics {} else Modifier,
                             ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
                             userScrollEnabled = swipeEnabled && !crossAxis,
                             pageNestedScrollConnection = pageScrollConnection,
@@ -1193,7 +1331,7 @@ private fun ReaderTabs(
                                 Box(constraintsModifier) {
                                     val scrollBehavior = scrollBehaviors[index]
                                     when (tab) {
-                                        Tab.MUSIC -> MusicLibrary(vm.music, padding, musicHeader, musicList, ui.currentTab == Tab.MUSIC)
+                                        Tab.MUSIC -> MusicLibrary(vm.music, padding, musicHeader, musicList, musicAlbumGrid, musicArtistList, ui.currentTab == Tab.MUSIC, musicSearchOpen, onCloseMusicSearch)
                                         Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding,
                                             if (ui.videoUnlocked) currentFilmState.library.history else emptyList(),
                                         ) { videoPlayback.openEpisode(it.source, it.title.id, it.episode) }

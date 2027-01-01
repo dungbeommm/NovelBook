@@ -92,6 +92,8 @@ internal fun VideoBrowseHeaderTabs(
     searchHeader: ReaderSearchHeaderState? = null,
     shelfQuery: String? = null,
     onSearchQuery: ((String) -> Unit)? = null,
+    searchOpen: Boolean = false,
+    onCloseSearch: (() -> Unit)? = null,
 ) {
     if (state.film != null) return
     val keyboard = LocalSoftwareKeyboardController.current
@@ -110,24 +112,23 @@ internal fun VideoBrowseHeaderTabs(
         val available = filmShelfSearchAvailable(state.shelf, state.sources.isNotEmpty(),
             state.library.saved.isNotEmpty(), state.library.history.isNotEmpty())
         val query = if (state.shelf == VideoShelf.HOME) state.query else shelfQuery
-        if (available && query != null && searchHeader != null && onSearchQuery != null) {
-            ReaderSearchHeaderField(searchHeader) {
-                ReaderSearchField(
-                    query = query,
-                    onQueryChange = { value ->
-                        val next = value.take(160)
-                        if (next != query) onSearchQuery(next)
-                    },
-                    onSearch = { focusManager.clearFocus(); keyboard?.hide() },
-                    label = when (state.shelf) {
-                        VideoShelf.HOME -> "Tên phim"
-                        VideoShelf.SAVED -> "Tìm phim đã lưu"
-                        VideoShelf.HISTORY -> "Tìm trong lịch sử"
-                    },
-                    headerState = searchHeader,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                )
-            }
+        if (searchOpen && available && query != null && searchHeader != null && onSearchQuery != null) {
+            ReaderSearchField(
+                query = query,
+                onQueryChange = { value ->
+                    val next = value.take(160)
+                    if (next != query) onSearchQuery(next)
+                },
+                onSearch = { focusManager.clearFocus(); keyboard?.hide() },
+                label = when (state.shelf) {
+                    VideoShelf.HOME -> "Tên phim"
+                    VideoShelf.SAVED -> "Tìm phim đã lưu"
+                    VideoShelf.HISTORY -> "Tìm trong lịch sử"
+                },
+                headerState = searchHeader,
+                onCancel = onCloseSearch,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
         }
     }
 }
@@ -237,10 +238,14 @@ internal fun VideoBrowser(vm: VideoViewModel, state: VideoState, back: () -> Uni
                     navigationIcon = { ReaderGlassHeaderButton(onClick = back) { Icon(ReaderIcons.Back, "Quay lại") } },
                     actions = { VideoBrowseHeaderSearchAction(state, searchHeader) },
                     bottomContent = {
-                        VideoBrowseHeaderTabs(state, vm::shelf, searchHeader) { query ->
-                            gridState.requestScrollToItem(0)
-                            vm.search(query)
-                        }
+                        // This standalone legacy browser has no dock action.
+                        VideoBrowseHeaderTabs(state, vm::shelf, searchHeader,
+                            onSearchQuery = { query ->
+                                gridState.requestScrollToItem(0)
+                                vm.search(query)
+                            },
+                            searchOpen = true,
+                        )
                     },
                 )
             },

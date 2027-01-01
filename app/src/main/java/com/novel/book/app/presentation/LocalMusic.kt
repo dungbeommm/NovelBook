@@ -103,7 +103,8 @@ internal inline fun queueMediaIndex(index: Int, id: String, count: Int, mediaId:
 
 internal data class Song(val id: String, val title: String, val artist: String, val album: String,
     val folder: String, val artwork: String, val duration: Long, val sizeBytes: Long = 0L,
-    val filename: String = title, val bitrate: Int = 0, val added: Long = 0L, val mime: String = "", val volume: String = "") {
+    val filename: String = title, val bitrate: Int = 0, val added: Long = 0L, val mime: String = "", val volume: String = "",
+    val albumArtist: String? = null, val year: Int? = null, val trackNumber: Int? = null, val discNumber: Int? = null) {
     fun media() = MediaItem.Builder().setMediaId(id).setUri(id).setMediaMetadata(
         MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
             .setArtworkUri(Uri.parse(artwork)).build()).build()
@@ -139,41 +140,68 @@ private fun readImportedSong(context: Context, uri: Uri): Song? {
         return Song(uri.toString(), value(MediaMetadataRetriever.METADATA_KEY_TITLE) ?: name.substringBeforeLast('.'),
             value(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "Chưa rõ nghệ sĩ",
             value(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: "Không rõ album", "Tệp đã thêm", "", duration, size,
-            name, value(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0, mime = mime.orEmpty())
+            name, value(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0, mime = mime.orEmpty(),
+            albumArtist = musicMetadataName(value(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)),
+            year = musicMetadataYear(value(MediaMetadataRetriever.METADATA_KEY_YEAR))
+                ?: musicMetadataYear(value(MediaMetadataRetriever.METADATA_KEY_DATE)),
+            trackNumber = musicMetadataNumber(value(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)),
+            discNumber = musicMetadataNumber(value(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)))
     } finally {
         retriever.release()
     }
 }
 
-private fun readSongs(context: Context, onlyIds: List<Long>? = null): List<Song> = try {
-    querySongs(context, Build.VERSION.SDK_INT >= 30, onlyIds)
-} catch (_: IllegalArgumentException) {
-    // Some providers omit the optional bitrate column.
-    querySongs(context, false, onlyIds)
+private fun readSongs(context: Context, onlyIds: List<Long>? = null): List<Song> {
+    // Query indexed tags rather than opening each MediaStore track. Some OEM providers
+    // reject optional columns (notably album_artist and bitrate); retry a smaller projection.
+    val canQueryBitrate = Build.VERSION.SDK_INT >= 30
+    return try {
+        querySongs(context, canQueryBitrate, true, onlyIds)
+    } catch (_: IllegalArgumentException) {
+        try {
+            querySongs(context, canQueryBitrate, false, onlyIds)
+        } catch (failure: IllegalArgumentException) {
+            if (!canQueryBitrate) throw failure
+            try {
+                querySongs(context, false, true, onlyIds)
+            } catch (_: IllegalArgumentException) {
+                querySongs(context, false, false, onlyIds)
+            }
+        }
+    }
 }
 
-private fun querySongs(context: Context, withBitrate: Boolean, onlyIds: List<Long>?): List<Song> {
+private fun querySongs(context: Context, withBitrate: Boolean, withAlbumArtist: Boolean, onlyIds: List<Long>?): List<Song> {
     if (onlyIds != null && onlyIds.isEmpty()) return emptyList()
     // VOLUME_EXTERNAL is the merged view of all currently mounted shared volumes.
     val uri = if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val folder = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
-    val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size", "_display_name", "date_added", "mime_type") +
+    val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size", "_display_name", "date_added", "mime_type", "year", "track") +
         (if (withBitrate) arrayOf("bitrate") else emptyArray<String>()) +
+        (if (withAlbumArtist) arrayOf("album_artist") else emptyArray<String>()) +
         (if (Build.VERSION.SDK_INT >= 29) arrayOf(MediaStore.MediaColumns.VOLUME_NAME) else emptyArray<String>())
     val selection = onlyIds?.joinToString(prefix = "_id IN (", postfix = ")") { "?" }
     val args = onlyIds?.map { it.toString() }?.toTypedArray()
     return buildList {
         checkNotNull(context.contentResolver.query(uri, columns, selection, args, "title COLLATE NOCASE")).use { c ->
+            val bitrateColumn = c.getColumnIndex("bitrate")
+            val albumArtistColumn = c.getColumnIndex("album_artist")
+            val volumeColumn = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME) else -1
             while (c.moveToNext()) {
                 val path = c.getString(5).orEmpty().trimEnd('/')
+                val trackIndex = c.getInt(12).takeIf { it > 0 }
                 add(Song(ContentUris.withAppendedId(uri, c.getLong(0)).toString(),
                     c.getString(1) ?: "Không tên", c.getString(2)?.takeUnless { it == "<unknown>" } ?: "Chưa rõ nghệ sĩ",
-                    c.getString(3) ?: "Không rõ album",
+                    c.getString(3)?.takeUnless { it == "<unknown>" } ?: "Không rõ album",
                     (if (Build.VERSION.SDK_INT >= 29) path else path.substringBeforeLast('/')).ifEmpty { "Bộ nhớ" },
                     "content://media/external/audio/albumart/" + c.getLong(4), c.getLong(6), if (c.isNull(7)) 0L else c.getLong(7).coerceAtLeast(0L),
-                    c.getString(8).orEmpty(), if (withBitrate) c.getInt(11) else 0, c.getLong(9), c.getString(10).orEmpty(),
-                    if (Build.VERSION.SDK_INT >= 29) c.getString(c.columnCount - 1).orEmpty() else ""))
+                    c.getString(8).orEmpty(), if (bitrateColumn >= 0) c.getInt(bitrateColumn) else 0, c.getLong(9), c.getString(10).orEmpty(),
+                    if (volumeColumn >= 0) c.getString(volumeColumn).orEmpty() else "",
+                    albumArtist = musicMetadataName(if (albumArtistColumn >= 0) c.getString(albumArtistColumn) else null),
+                    year = c.getInt(11).takeIf { it in 1..9999 },
+                    trackNumber = trackIndex?.rem(1000)?.takeIf { it > 0 },
+                    discNumber = trackIndex?.div(1000)?.takeIf { it > 0 }))
             }
         }
     }
@@ -380,11 +408,37 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     val reveal = PlayerRevealState()
     var category by mutableIntStateOf(0)
     var group by mutableStateOf<String?>(null)
+    var detailRoutes by mutableStateOf<List<MusicDetailRoute>>(emptyList())
     var query by mutableStateOf("")
     val browsingGroups get() = category != 0 && group == null
     var songSort by mutableStateOf(MusicSort.TITLE)
     var groupSort by mutableStateOf(MusicSort.TITLE)
     var descending by mutableStateOf(false)
+    private var storedAlbumSortConfig by mutableStateOf(MusicAlbumSortConfig(
+        MusicAlbumSortField.entries.firstOrNull { it.name == prefs.getString("album_sort", null) } ?: MusicAlbumSortField.ALBUM,
+        prefs.getBoolean("album_sort_descending", false),
+        MusicAlbumGridStyle.entries.firstOrNull { it.name == prefs.getString("album_grid_style", null) } ?: MusicAlbumGridStyle.THREE,
+    ))
+    val albumSortConfig get() = storedAlbumSortConfig
+    private var storedArtistSortConfig by mutableStateOf(MusicArtistSortConfig(
+        MusicArtistSortField.entries.firstOrNull { it.name == prefs.getString("artist_sort", null) } ?: MusicArtistSortField.NAME,
+        prefs.getBoolean("artist_sort_descending", false),
+    ))
+    val artistSortConfig get() = storedArtistSortConfig
+
+    fun setAlbumSortConfig(config: MusicAlbumSortConfig) {
+        storedAlbumSortConfig = config
+        prefs.edit().putString("album_sort", config.field.name)
+            .putBoolean("album_sort_descending", config.descending)
+            .putString("album_grid_style", config.gridStyle.name).apply()
+    }
+
+    fun setArtistSortConfig(config: MusicArtistSortConfig) {
+        storedArtistSortConfig = config
+        prefs.edit().putString("artist_sort", config.field.name)
+            .putBoolean("artist_sort_descending", config.descending).apply()
+    }
+
     var queueVisible by mutableStateOf(false)
     var shuffleRequest by mutableIntStateOf(0)
     var actionSong by mutableStateOf<Song?>(null)
