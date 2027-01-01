@@ -19,12 +19,40 @@ import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.components.ReaderBasicComponent
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.WallpaperCard
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 
 internal val MusicAlbumGridSpacing = 12.dp
+internal val MusicMaterialCardCorner = 16.dp
+private val MusicCompactAlbumCoverSize = 54.dp
+private val MusicCompactAlbumCoverInset = 6.dp
+internal val MusicSelectedSongCoverSize = 44.dp
+internal val MusicSelectedSongCoverInset = 8.dp
+
+/** Inset a child from the same tuned radius used by WallpaperCard/readerCardMaterial.
+ * At extreme roundness, clamp to the child's half-size rather than overflowing its bounds.
+ * The outer and inner radius are concentric at the equal leading/vertical inset.
+ */
+internal fun musicInsetArtworkCorner(
+    outerBaseCorner: Dp,
+    cornerPercent: Int,
+    inset: Dp,
+    artworkSize: Dp,
+): Dp = (outerBaseCorner * (cornerPercent.coerceIn(0, 200) / 100f) - inset)
+    .coerceIn(0.dp, artworkSize / 2)
+
+@Composable
+internal fun musicCardArtworkCorner(inset: Dp, artworkSize: Dp): Dp =
+    musicInsetArtworkCorner(
+        MusicMaterialCardCorner,
+        LocalMiuixAppearance.current.tuning().corner,
+        inset,
+        artworkSize,
+    )
 
 /** The caller supplies viewport width before the 16dp gutters are added. */
 internal fun musicAlbumGridColumns(
@@ -76,8 +104,11 @@ internal fun MusicAlbumGridItem(
 
         MusicAlbumGridStyle.TWO_SMALL -> WallpaperCard(
             modifier = modifier.fillMaxWidth(),
-            cornerRadius = 16.dp,
-            insideMargin = PaddingValues(start = 6.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
+            cornerRadius = MusicMaterialCardCorner,
+            insideMargin = PaddingValues(
+                start = MusicCompactAlbumCoverInset, top = MusicCompactAlbumCoverInset,
+                end = 12.dp, bottom = MusicCompactAlbumCoverInset,
+            ),
             onClick = onClick,
         ) {
             Row(
@@ -85,7 +116,12 @@ internal fun MusicAlbumGridItem(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MusicGroupArtwork(cover, Modifier.size(54.dp), 10.dp)
+                MusicGroupArtwork(
+                    cover,
+                    Modifier.size(MusicCompactAlbumCoverSize),
+                    musicCardArtworkCorner(MusicCompactAlbumCoverInset, MusicCompactAlbumCoverSize),
+                    matchCardCorners = true,
+                )
                 MusicAlbumGridLabels(album, Modifier.weight(1f))
             }
         }
@@ -165,11 +201,12 @@ private fun musicGroupCover(tracks: List<Song>): Song? =
     tracks.firstOrNull { it.artwork.isNotBlank() } ?: tracks.firstOrNull()
 
 @Composable
-private fun MusicGroupArtwork(song: Song?, modifier: Modifier, corner: Dp) {
-    if (song != null) AlbumArt(song = song, modifier = modifier, corner = corner)
+private fun MusicGroupArtwork(song: Song?, modifier: Modifier, corner: Dp, matchCardCorners: Boolean = false) {
+    if (song != null) AlbumArt(song = song, modifier = modifier, corner = corner, matchCardCorners = matchCardCorners)
     else {
+        val shape = if (matchCardCorners) rememberSquircleShape(RoundedCornerShape(corner)) else RoundedCornerShape(corner)
         Box(
-            modifier.clip(RoundedCornerShape(corner)).background(MiuixTheme.colorScheme.secondaryContainer),
+            modifier.clip(shape).background(MiuixTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(ReaderIcons.Audio, null, Modifier.fillMaxSize(.42f), tint = MiuixTheme.colorScheme.primary)

@@ -356,7 +356,7 @@ private fun MusicDetailMetadata(text: String) {
 private fun MusicDetailTrackRow(music: LocalMusic, song: Song, queue: List<Song>, showAlbum: Boolean) {
     val colors = MiuixTheme.colorScheme
     val active = music.current?.id == song.id
-    val highlight = if (active) Modifier.readerCardMaterial(colors.surfaceContainerHigh, 16.dp) else Modifier
+    val highlight = if (active) Modifier.readerCardMaterial(colors.surfaceContainerHigh, MusicMaterialCardCorner) else Modifier
     Row(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 2.dp, bottom = 2.dp)
             .then(highlight).semantics { selected = active }

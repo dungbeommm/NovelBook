@@ -64,6 +64,7 @@ import com.novel.book.app.video.VideoViewModel
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 
 @Composable
 internal fun MusicEffects(vm: PlayerViewModel, video: VideoViewModel) {
@@ -136,10 +137,12 @@ internal fun MusicHeader(music: LocalMusic, header: ReaderSearchHeaderState, sea
 internal fun AlbumArt(
     song: Song, modifier: Modifier, corner: androidx.compose.ui.unit.Dp = 10.dp,
     fit: Boolean = false,
+    matchCardCorners: Boolean = false,
     onArtwork: ((Bitmap?) -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
-    Box(modifier.clip(RoundedCornerShape(corner)).background(colors.primary.copy(alpha=.12f)),
+    val shape = if (matchCardCorners) rememberSquircleShape(RoundedCornerShape(corner)) else RoundedCornerShape(corner)
+    Box(modifier.clip(shape).background(colors.primary.copy(alpha=.12f)),
         contentAlignment = Alignment.Center) {
         Icon(ReaderIcons.Audio,null,Modifier.fillMaxSize(.42f),tint=colors.primary)
         val context = LocalContext.current
@@ -188,9 +191,11 @@ internal fun AlbumArt(
 internal fun MusicSongRowCover(music: LocalMusic, song: Song, active: Boolean, faded: Boolean = false) {
     Box(Modifier.size(48.dp), contentAlignment = Alignment.CenterStart) {
         AlbumArt(
-            song, Modifier.size(if (active) 44.dp else 48.dp)
+            song, Modifier.size(if (active) MusicSelectedSongCoverSize else 48.dp)
                 .then(if (faded) Modifier.graphicsLayer { alpha = .10f } else Modifier),
-            6.dp, fit = music.optionEnabled("rect"),
+            corner = if (active) musicCardArtworkCorner(MusicSelectedSongCoverInset, MusicSelectedSongCoverSize) else 6.dp,
+            fit = music.optionEnabled("rect"),
+            matchCardCorners = active,
         )
     }
 }
@@ -461,7 +466,7 @@ internal fun MusicLibrary(
                 } else {
                     items(visible, key = { it.id }, contentType = { "song" }) { song ->
                         val active = music.current?.id == song.id
-                        val highlight = if (active) Modifier.readerCardMaterial(colors.surfaceContainerHigh, 16.dp)
+                        val highlight = if (active) Modifier.readerCardMaterial(colors.surfaceContainerHigh, MusicMaterialCardCorner)
                             else Modifier
                         Row(
                             Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 2.dp, bottom = 2.dp)
