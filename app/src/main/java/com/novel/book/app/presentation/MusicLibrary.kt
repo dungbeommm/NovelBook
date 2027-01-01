@@ -179,6 +179,21 @@ internal fun AlbumArt(
     }
 }
 
+/** Keep the 48dp slot while insetting the active artwork into its highlight.
+ * The row already has 8dp start and 6dp vertical padding: a 44dp image
+ * aligned to start and centered vertically gives matching 8dp top/bottom/start.
+ */
+@Composable
+internal fun MusicSongRowCover(music: LocalMusic, song: Song, active: Boolean, faded: Boolean = false) {
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.CenterStart) {
+        AlbumArt(
+            song, Modifier.size(if (active) 44.dp else 48.dp)
+                .then(if (faded) Modifier.graphicsLayer { alpha = .10f } else Modifier),
+            6.dp, fit = music.optionEnabled("rect"),
+        )
+    }
+}
+
 @Composable
 internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: Boolean, interactive: Boolean,
     roundSong: Song? = null,
@@ -453,7 +468,7 @@ internal fun MusicLibrary(
                                 .padding(start = 8.dp, end = 3.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (music.optionEnabled("covers", true)) AlbumArt(song, Modifier.size(48.dp), 6.dp, fit = music.optionEnabled("rect"))
+                            if (music.optionEnabled("covers", true)) MusicSongRowCover(music, song, active)
                             Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
                                 Text(song.title,color=if(active) colors.primary else colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -16,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -329,13 +328,13 @@ private fun MusicDetailTrackRow(music: LocalMusic, song: Song, queue: List<Song>
         if (trackNumber != null) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 if (music.optionEnabled("covers", true)) {
-                    AlbumArt(song, Modifier.fillMaxSize().alpha(.10f), 6.dp, fit = music.optionEnabled("rect"))
+                    MusicSongRowCover(music, song, active, faded = true)
                 }
                 Text(trackNumber.toString(), style = MiuixTheme.textStyles.headline1,
                     fontWeight = FontWeight.Medium, color = colors.onSurface, maxLines = 1)
             }
         } else if (music.optionEnabled("covers", true)) {
-            AlbumArt(song, Modifier.size(48.dp), 6.dp, fit = music.optionEnabled("rect"))
+            MusicSongRowCover(music, song, active)
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(song.title, color = if (active) colors.primary else colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
