@@ -146,6 +146,7 @@ internal object SettingsRoute {
 
     const val APPEARANCE_LAYOUT_DOCK = "appearance_layout_dock"
     const val APPEARANCE_MUSIC = "appearance_music"
+    const val APPEARANCE_LYRICS = "appearance_lyrics"
     const val APPEARANCE_COVER = "appearance_cover"
     const val APPEARANCE_SONGS = "appearance_songs"
     const val APPEARANCE_AUDIO = "appearance_audio"
@@ -264,6 +265,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
 
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Thanh phát thu nhỏ", "Kiểu cố định hoặc nổi cho truyện, nhạc và phim"),
     SettingsCategory(SettingsRoute.APPEARANCE_MUSIC, "Giao diện phát nhạc", "Phổ âm thanh, tiến trình và màn hình"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LYRICS, "Giao diện lời bài hát", "Cỡ chữ, độ đậm, hiệu ứng, bản dịch, phiên âm và thứ tự ưu tiên nguồn lời"),
     SettingsCategory(SettingsRoute.APPEARANCE_COVER, "Kiểu trang phát", "Ảnh bìa, nền và hiệu ứng lật"),
     SettingsCategory(SettingsRoute.APPEARANCE_SONGS, "Danh sách bài hát", "Ảnh bìa trong danh sách"),
     SettingsCategory(SettingsRoute.APPEARANCE_AUDIO, "Giao diện phát Audio", "Chuyển chương, cỡ chữ và cuộn theo lời đọc"),
@@ -285,7 +287,7 @@ private val settingsSearchKeywords = mapOf(
 private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsRoute.APPEARANCE
     SettingsRoute.APPEARANCE_MUSIC -> SettingsRoute.APPEARANCE
-    SettingsRoute.APPEARANCE_COVER -> SettingsRoute.APPEARANCE_MUSIC
+    SettingsRoute.APPEARANCE_LYRICS, SettingsRoute.APPEARANCE_COVER -> SettingsRoute.APPEARANCE_MUSIC
     SettingsRoute.APPEARANCE_SONGS -> SettingsRoute.APPEARANCE
     SettingsRoute.APPEARANCE_AUDIO -> SettingsRoute.APPEARANCE
     SettingsRoute.APPEARANCE_STYLE,
@@ -312,6 +314,7 @@ private fun routeTitle(route: String?): String = when (route) {
 
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Thanh phát thu nhỏ"
     SettingsRoute.APPEARANCE_MUSIC -> "Giao diện phát nhạc"
+    SettingsRoute.APPEARANCE_LYRICS -> "Giao diện lời bài hát"
     SettingsRoute.APPEARANCE_COVER -> "Kiểu trang phát"
     SettingsRoute.APPEARANCE_SONGS -> "Danh sách bài hát"
     SettingsRoute.APPEARANCE_AUDIO -> "Giao diện phát Audio"
@@ -608,6 +611,7 @@ internal fun SettingsScreen(
                         SettingsRoute.APPEARANCE_ICON -> SettingsAppIconPage()
                         SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
                         SettingsRoute.APPEARANCE_MUSIC -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_MUSIC, navigateTo = { navigateTo(it) })
+                        SettingsRoute.APPEARANCE_LYRICS -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_LYRICS, navigateTo = { navigateTo(it) })
                         SettingsRoute.APPEARANCE_COVER -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_COVER, navigateTo = { navigateTo(it) })
                         SettingsRoute.APPEARANCE_SONGS -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_SONGS, navigateTo = { navigateTo(it) })
                         SettingsRoute.APPEARANCE_AUDIO -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_AUDIO, navigateTo = { navigateTo(it) })

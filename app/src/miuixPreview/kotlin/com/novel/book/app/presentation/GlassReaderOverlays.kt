@@ -273,10 +273,13 @@ internal fun GlassReaderBottomSheet(
     content: @Composable () -> Unit,
 ) {
     val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current
-    val scroll = androidx.compose.foundation.rememberScrollState()
+    var session by remember { mutableStateOf(0) }
+    val scroll = androidx.compose.runtime.key(session, title) { androidx.compose.foundation.rememberScrollState() }
+    val offset: () -> Float = remember(scroll) { { scroll.value.toFloat() } }
     GlassBottomSheet(
         progressiveBlur = progressiveHeader,
-        scrollOffset = if (scrollBody) ({ scroll.value.toFloat() }) else null,
+        scrollOffset = if (scrollBody) offset else null,
+        onDismissFinished = { session++ },
         show = show,
         enableNestedScroll = enableNestedScroll,
         modifier = modifier,
@@ -297,7 +300,6 @@ internal fun GlassReaderBottomSheet(
             LocalPageWallpaperBackdrop provides LocalModalSurfaceBackdrop.current,
             LocalSheetScroll provides if (scrollBody) Modifier.verticalScroll(scroll).padding(headerPadding) else null,
         ) {
-
             Box(if (scrollBody) Modifier else Modifier.padding(headerPadding)) { content() }
         }
     }

@@ -39,7 +39,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -643,11 +642,13 @@ private fun MiniPlayerPreview(style: TaskbarStyle) {
                 Box(Modifier.fillMaxWidth().height(unit * 18).background(cs.onSurface.copy(alpha = .07f), RoundedCornerShape(unit * 4)))
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = unit * 5).fillMaxWidth(.86f)
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = unit * 5).fillMaxWidth(.92f)
             .height(unit * 13).background(cs.onSurface.copy(alpha = .12f), pill))
-        Row(Modifier.align(Alignment.BottomEnd).padding(end = if (fixed) 0.dp else unit * 6, bottom = unit * 21)
-            .fillMaxWidth(if (fixed) 1f else if (compact) .44f else .93f).height(unit * 16)
-            .background(cs.primary, if (fixed) RectangleShape else pill).padding(horizontal = unit * 4),
+        // Model the portrait dock at 400dp. FloatingDock caps the full pill at 324dp.
+        Row(Modifier.align(if (compact) Alignment.BottomEnd else Alignment.BottomCenter)
+            .padding(end = if (compact) unit * 3 else 0.dp, bottom = unit * 20)
+            .width(unit * when { fixed -> 92f; compact -> 48f; else -> 81f }).height(unit * 13)
+            .background(cs.primary, pill).padding(horizontal = unit * 4),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.size(unit * 10).background(cs.onPrimary, RoundedCornerShape(unit * 3)))
             if (!compact) Box(Modifier.fillMaxWidth(.58f).height(unit * 3).background(cs.onPrimary, pill))
@@ -838,9 +839,14 @@ internal fun PlaybackAppearancePage(vm: PlayerViewModel, ui: UiState, route: Str
                 MusicSwitch(music, "covers", "Hiện ảnh bìa trong danh sách", true)
                 if (music.optionEnabled("covers", true)) MusicSwitch(music, "rect", "Cho phép ảnh bìa chữ nhật")
             } }
+            SettingsRoute.APPEARANCE_LYRICS -> item {
+                com.novel.book.app.presentation.LyricsInterfacePreferences(music)
+            }
             SettingsRoute.APPEARANCE_MUSIC -> item { SettingsPreferenceGroup {
                 ArrowPreference(title = "Kiểu trang phát", summary = music.appearance.cover.label,
                     onClick = { navigateTo(SettingsRoute.APPEARANCE_COVER) })
+                ArrowPreference(title = "Giao diện lời bài hát", summary = "Kiểu chữ, hiệu ứng, phiên âm và nguồn lời",
+                    onClick = { navigateTo(SettingsRoute.APPEARANCE_LYRICS) })
                 MusicSwitch(music, "progress", "Thanh tiến trình của trình phát thu nhỏ")
                 ReaderDropdownPreference(title = "Phổ âm thanh", items = listOf("Tắt", "Cột", "Sóng"),
                     selectedIndex = music.option("spectrum"), onSelectedIndexChange = { music.setOption("spectrum", it) })

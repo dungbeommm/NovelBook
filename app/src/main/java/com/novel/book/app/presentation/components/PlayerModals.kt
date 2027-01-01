@@ -530,6 +530,50 @@ private fun ChapterRowProgress(vm: PlayerViewModel, live: Boolean, savedProgress
 }
 
 @Composable
+internal fun MediaVolumeCard(wide: Boolean = useReaderWideLayout()) {
+    PlayerSheetCard {
+        val context = LocalContext.current
+        val audio = remember(context) { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
+        val stream = AudioManager.STREAM_MUSIC
+        fun readVolume(): Int = (100f * audio.getStreamVolume(stream) /
+            audio.getStreamMaxVolume(stream).coerceAtLeast(1)).roundToInt()
+        var percent by remember(audio) { mutableIntStateOf(readVolume()) }
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(audio, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Read only while this sheet is visible, including route and hardware key changes.
+                while (true) {
+                    percent = readVolume()
+                    kotlinx.coroutines.delay(250)
+                }
+            }
+        }
+        PreciseSliderPreference(
+            title = "Âm lượng",
+            valueText = { "${it.roundToInt()}%" },
+            value = percent.toFloat(),
+            enabled = !audio.isVolumeFixed,
+            defaultValue = 100f,
+            inputUnit = "%",
+            valueRange = 0f..100f,
+            onValueChange = {
+                if (!audio.isVolumeFixed) {
+                    val index = (audio.getStreamMaxVolume(stream) * it / 100f).roundToInt()
+                    try {
+                        audio.setStreamVolume(stream, index, 0)
+                    } catch (_: SecurityException) {
+                        // Device policy can restrict volume changes.
+                    }
+                    percent = readVolume()
+                }
+            },
+            sliderHeight = if (wide) 20.dp else 24.dp,
+            startAction = { Icon(ReaderIcons.VolumeHigh, null, Modifier.size(20.dp)) },
+        )
+    }
+}
+
+@Composable
 private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     val wide = useReaderWideLayout()
     val speedControl: @Composable () -> Unit = {
@@ -553,46 +597,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
         )
     }
     PlayerSheetColumn {
-        PlayerSheetCard {
-            val context = LocalContext.current
-            val audio = remember(context) { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
-            val stream = AudioManager.STREAM_MUSIC
-            fun readVolume(): Int = (100f * audio.getStreamVolume(stream) /
-                audio.getStreamMaxVolume(stream).coerceAtLeast(1)).roundToInt()
-            var percent by remember(audio) { mutableIntStateOf(readVolume()) }
-            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-            LaunchedEffect(audio, lifecycle) {
-                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    // Read only while this sheet is visible, including route and hardware key changes.
-                    while (true) {
-                        percent = readVolume()
-                        kotlinx.coroutines.delay(250)
-                    }
-                }
-            }
-            PreciseSliderPreference(
-                title = "Âm lượng",
-                valueText = { "${it.roundToInt()}%" },
-                value = percent.toFloat(),
-                enabled = !audio.isVolumeFixed,
-                defaultValue = 100f,
-                inputUnit = "%",
-                valueRange = 0f..100f,
-                onValueChange = {
-                    if (!audio.isVolumeFixed) {
-                        val index = (audio.getStreamMaxVolume(stream) * it / 100f).roundToInt()
-                        try {
-                            audio.setStreamVolume(stream, index, 0)
-                        } catch (_: SecurityException) {
-                            // Device policy can restrict volume changes.
-                        }
-                        percent = readVolume()
-                    }
-                },
-                sliderHeight = if (wide) 20.dp else 24.dp,
-                startAction = { Icon(ReaderIcons.VolumeHigh, null, Modifier.size(20.dp)) },
-            )
-        }
+        MediaVolumeCard(wide)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val margin = PaddingValues(0.dp)
             if (wide && maxWidth >= 500.dp) {
@@ -830,7 +835,6 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
     }
 
     Column {
-        SettingsSubHeader("Thông tin và liên kết")
         PlayerSheetCard {
             story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url, vm) }
             chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url, vm) }
@@ -845,7 +849,6 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
     }
 
     Column {
-        SettingsSubHeader("Thư viện và tải xuống")
         PlayerSheetCard {
             ArrowPreference(
                 title = if (savedInLibrary) "Đã lưu trong thư viện" else "Lưu vào thư viện",
@@ -921,12 +924,12 @@ internal fun SleepTimerCardContent(
     val presets = listOf(15, 30, 45, 60, 90)
     PlayerSheetColumn {
         if (left > 0) {
-            SheetSectionCard("Dừng phát sau") {
+            PlayerSheetCard(insideMargin = PaddingValues(14.dp)) {
                 Text(sleepClock(left), modifier = Modifier.align(Alignment.CenterHorizontally),
                     fontSize = 32.sp, fontWeight = FontWeight.Bold)
             }
         } else {
-            SheetSectionCard("Giờ · Phút · Giây") {
+            PlayerSheetCard(insideMargin = PaddingValues(14.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (useGlassCards()) Box(Modifier.fillMaxWidth().height(NumberPickerDefaults.ItemHeight)
                         .readerCardMaterial(MiuixTheme.colorScheme.surfaceContainerHigh, 12.dp))
@@ -1257,21 +1260,6 @@ fun DeleteDialogModal(vm: PlayerViewModel, ui: UiState) {
         summary = "Xóa “${storyToDelete.title}” cùng lịch sử, tiến độ, lịch sử chương, dữ liệu tải trước, cache và tệp EPUB trong app? Không thể hoàn tác.",
         onDismiss = { vm.askDelete(null) },
     ) { vm.deleteFromLibrary(storyToDelete.id) }
-}
-
-@Composable
-private fun SheetSectionCard(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        SmallTitle(title, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp))
-        PlayerSheetCard(
-            modifier = Modifier.fillMaxWidth(),
-            insideMargin = PaddingValues(14.dp),
-            content = content,
-        )
-    }
 }
 
 @Composable

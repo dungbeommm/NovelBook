@@ -33,10 +33,8 @@ import kotlinx.coroutines.*
 import java.io.File
 
 private const val MUSIC_PREFS = "local_music_v1"
-private const val MUSIC_VOLUME = "musicVolume"
 private const val MUSIC_BACKDROP = "musicBackdropStyle"
 
-internal fun musicVolume(value: Float): Float = if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
 
 internal fun musicBackground(saved: String?, inherited: PlayerBackdropStyle): PlayerBackdropStyle =
     PlayerBackdropStyle.entries.firstOrNull { it.id == saved } ?: inherited
@@ -74,7 +72,6 @@ class LocalMusicService : MediaSessionService(), Player.Listener {
         val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true).build()
-        player.volume = musicVolume(getSharedPreferences(MUSIC_PREFS, Context.MODE_PRIVATE).getFloat(MUSIC_VOLUME, 1f))
         usage = MediaUsageTracker(this, MediaStats.MUSIC, player)
         playback = player
         player.addListener(this)
@@ -386,8 +383,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var queueVisible by mutableStateOf(false)
     var shuffleRequest by mutableIntStateOf(0)
     var actionSong by mutableStateOf<Song?>(null)
-    var volume by mutableFloatStateOf(musicVolume(prefs.getFloat(MUSIC_VOLUME, 1f)))
-        private set
     var appearance by mutableStateOf(MusicAppearance(
         MusicCover.entries.firstOrNull { it.name == prefs.getString("coverShape", null) } ?: MusicCover.NORMAL,
         prefs.getBoolean("rectangularArt", true), prefs.getBoolean("immersiveRect", false),
@@ -424,11 +419,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         prefs.edit().putString(MUSIC_BACKDROP, style.id).apply()
     }
 
-    fun changeVolume(value: Float) {
-        volume = musicVolume(value)
-        controller?.volume = volume
-        prefs.edit().putFloat(MUSIC_VOLUME, volume).apply()
-    }
 
     var speed by mutableFloatStateOf(prefs.getFloat("music_speed", 1f).coerceIn(.5f, 2f))
         private set
@@ -584,7 +574,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
             else try {
                 val player = future.get()
                 controller = player
-                player.volume = volume
                 player.setPlaybackSpeed(speed)
                 player.addListener(this)
                 queue = (0 until player.mediaItemCount).mapNotNull { byId[player.getMediaItemAt(it).mediaId] }

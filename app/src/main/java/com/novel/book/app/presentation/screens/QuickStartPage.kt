@@ -99,11 +99,16 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import com.novel.book.app.presentation.components.WallpaperCard as GlassCard
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import androidx.compose.foundation.pager.rememberPagerState
+import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderTabPager
+import com.novel.book.app.presentation.components.rememberReaderTabSelection
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class QuickStartGoal(val label: String) {
-    TEXT("Đọc truyện chữ"), COMIC("Đọc truyện tranh"), AUDIO("Nghe truyện Audio"), MUSIC("Nghe nhạc"),
+private enum class QuickStartGoal(val label: String, val tab: String) {
+    TEXT("Đọc truyện chữ", "Truyện chữ"), COMIC("Đọc truyện tranh", "Truyện tranh"),
+    AUDIO("Nghe truyện Audio", "Audio"), MUSIC("Nghe nhạc", "Nhạc"),
 }
 
 private enum class QuickStartStep(val title: String, val description: String) {
@@ -142,13 +147,28 @@ internal fun QuickStartPage(
         it.name == prefs.getString("step", null)
     } ?: QuickStartStep.WELCOME) }
     var choices by rememberSaveable { mutableIntStateOf(prefs.getInt("choices", 0)) }
-    val goals = QuickStartGoal.entries.filter { choices and (1 shl it.ordinal) != 0 }
-    LaunchedEffect(step, choices) {
-        prefs.edit().putString("step", step.name).putInt("choices", choices).apply()
+    val goals = remember(choices) { QuickStartGoal.entries.filter { choices and (1 shl it.ordinal) != 0 } }
+    val labels = remember(goals) { goals.map { it.tab } }
+    val pageCount = goals.size.coerceAtLeast(1)
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    var manualTheme by rememberSaveable {
+        mutableStateOf(if (ui.uiTheme != UiTheme.SYSTEM) ui.uiTheme else if (systemDark) UiTheme.DARK else UiTheme.LIGHT)
+    }
+    val pageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val contentPager = key(choices) {
+        val initial = if (step == QuickStartStep.CONTENT || step == QuickStartStep.READY)
+            prefs.getInt("contentPage", 0).coerceIn(0, goals.lastIndex.coerceAtLeast(0)) else 0
+        rememberPagerState(initialPage = initial) { pageCount }
+    }
+    val contentTabs = rememberReaderTabSelection(contentPager,
+        ui.smoothAnimations && !com.novel.book.app.engine.RenderRecovery.restricted)
+    LaunchedEffect(step, choices, contentTabs.selectedIndex) {
+        prefs.edit().putString("step", step.name).putInt("choices", choices)
+            .putInt("contentPage", contentTabs.selectedIndex).apply()
     }
     var importExtensionOpen by rememberSaveable { mutableStateOf(false) }
     val restore = rememberQuickStartRestore(vm, ui)
-    val steps = QuickStartStep.entries
+    val steps = QuickStartStep.entries.filter { it != QuickStartStep.CONTENT || goals.isNotEmpty() }
     val stepIndex = steps.indexOf(step)
     val canContinue = !restore.busy
     var welcomePlayed by rememberSaveable { mutableStateOf(false) }
@@ -167,7 +187,7 @@ internal fun QuickStartPage(
     }
 
     fun start() {
-        prefs.edit().putBoolean("shown", true).remove("step").remove("choices").apply()
+        prefs.edit().putBoolean("shown", true).remove("step").remove("choices").remove("contentPage").apply()
         vm.updateUiState { it.copy(quickStartRequired = false) }
         onClose()
         vm.setTab(Tab.HOME)
@@ -175,6 +195,10 @@ internal fun QuickStartPage(
 
     fun goToPreviousStep() {
         if (restore.busy) return
+        if (step == QuickStartStep.CONTENT && contentTabs.selectedIndex > 0) {
+            contentTabs.onSelect(contentTabs.selectedIndex - 1)
+            return
+        }
         val previous = steps.getOrNull(stepIndex - 1) ?: return
         forward = false
         step = previous
@@ -190,6 +214,10 @@ internal fun QuickStartPage(
     }
     fun goForward() {
         if (!canContinue) return
+        if (step == QuickStartStep.CONTENT && contentTabs.selectedIndex < goals.lastIndex) {
+            contentTabs.onSelect(contentTabs.selectedIndex + 1)
+            return
+        }
         val next = steps.getOrNull(stepIndex + 1)
         if (next == null) {
             start()
@@ -199,7 +227,10 @@ internal fun QuickStartPage(
             step = next
         }
     }
-    BackHandler(enabled = navigationActive && !importExtensionOpen, onBack = ::goBack)
+    // AnimatedContent may keep a button composed while the active pager tab changes.
+    val previousStep by androidx.compose.runtime.rememberUpdatedState<() -> Unit> { goToPreviousStep() }
+    val nextStep by androidx.compose.runtime.rememberUpdatedState<() -> Unit> { goForward() }
+    BackHandler(enabled = navigationActive && !importExtensionOpen) { goBack() }
 
     val backdrop = rememberLayerBackdrop()
     val entrance = LocalQuickStartEntranceReady.current
@@ -227,7 +258,7 @@ internal fun QuickStartPage(
                                 animate = animate,
                                 playEntrance = animate && (complete || !welcomePlayed),
                                 insets = insets,
-                                onContinue = ::goForward,
+                                onContinue = { nextStep() },
                             )
                         }
                         QuickStartScene.STEPS -> Box(Modifier.fillMaxSize()) {
@@ -239,9 +270,9 @@ internal fun QuickStartPage(
                                     .fillMaxSize()
                                     .padding(horizontal = 22.dp),
                             ) {
-                                Text("Bước ${stepIndex + 1}/${steps.size}", style = MiuixTheme.textStyles.footnote1)
+
                                 QuickStartBackButton(
-                                    onClick = ::goToPreviousStep,
+                                    onClick = { previousStep() },
                                     enabled = scene == QuickStartScene.STEPS && !restore.busy,
                                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                                 )
@@ -249,12 +280,27 @@ internal fun QuickStartPage(
                                 val visibleStep = step.coerceIn(QuickStartStep.RESTORE, QuickStartStep.CONTENT)
                                 val body: @Composable (QuickStartStep) -> Unit = { current ->
                                     Column(Modifier.fillMaxSize()) {
-                                        QuickStartStepContent(
+                                        if (current == QuickStartStep.CONTENT) {
+                                            ReaderFilterTabs(labels, contentTabs.selectedIndex, contentTabs.onSelect,
+                                                Modifier.fillMaxWidth(), minWidth = 62.dp, maxWidth = 140.dp)
+                                            ReaderTabPager(pager = contentPager, selection = contentTabs,
+                                                modifier = Modifier.weight(1f).fillMaxWidth()) { index ->
+                                                goals.getOrNull(index)?.let { goal ->
+                                                    pageState.SaveableStateProvider(goal.name) {
+                                                        QuickStartContentTab(goal, vm, ui, ::openCatalog) { importExtensionOpen = true }
+                                                    }
+                                                }
+                                            }
+                                        } else QuickStartStepContent(
                                             step = current,
                                             goals = goals,
+                                            manualTheme = manualTheme,
+                                            setTheme = { theme ->
+                                                if (theme != UiTheme.SYSTEM) manualTheme = theme
+                                                else if (ui.uiTheme != UiTheme.SYSTEM) manualTheme = ui.uiTheme
+                                                vm.setUiTheme(theme)
+                                            },
                                             onGoalChange = { choices = choices xor (1 shl it.ordinal) },
-                                            onOpenCatalog = ::openCatalog,
-                                            onImportExtension = { importExtensionOpen = true },
                                             vm = vm,
                                             ui = ui,
                                             restore = restore,
@@ -264,7 +310,7 @@ internal fun QuickStartPage(
                                         )
                                         TextButton(
                                             text = if (current == QuickStartStep.RESTORE && restore.feedback == null) "Thiết lập mới" else "Tiếp tục",
-                                            onClick = ::goForward,
+                                            onClick = { nextStep() },
                                             enabled = current == step && canContinue,
                                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
                                             minHeight = 50.dp,
@@ -484,9 +530,9 @@ private fun QuickStartGlow(
 private fun QuickStartStepContent(
     step: QuickStartStep,
     goals: List<QuickStartGoal>,
+    manualTheme: UiTheme,
+    setTheme: (UiTheme) -> Unit,
     onGoalChange: (QuickStartGoal) -> Unit,
-    onOpenCatalog: (QuickStartGoal) -> Unit,
-    onImportExtension: () -> Unit,
     vm: PlayerViewModel,
     ui: UiState,
     restore: QuickStartRestoreActions,
@@ -559,38 +605,12 @@ private fun QuickStartStepContent(
             QuickStartStep.GOAL -> item("goal") {
                 QuickStartCard {
                     QuickStartGoal.entries.forEach { option ->
-                        top.yukonga.miuix.kmp.preference.SwitchPreference(title = option.label,
+                        SwitchPreference(title = option.label,
                             checked = option in goals, onCheckedChange = { onGoalChange(option) })
                     }
                 }
             }
-            QuickStartStep.CONTENT -> {
-                if (goals.isEmpty()) item { QuickStartCard { BasicComponent(title = "Chưa chọn nội dung",
-                    summary = "Bạn có thể thêm truyện hoặc nhạc sau khi vào Trang chủ.") } }
-                goals.forEach { goal ->
-                    item(goal.name) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(goal.label, style = MiuixTheme.textStyles.title4)
-                            when (goal) {
-                                QuickStartGoal.TEXT, QuickStartGoal.COMIC -> {
-                                    val epub = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-                                        it?.let(vm::importEpub)
-                                    }
-                                    QuickStartCard {
-                                        ArrowPreference(title = "Thêm nguồn từ kho", onClick = { onOpenCatalog(goal) })
-                                        ArrowPreference(title = "Nhập tiện ích từ tệp", onClick = onImportExtension)
-                                        if (goal == QuickStartGoal.TEXT) ArrowPreference(title = "Nhập EPUB",
-                                            onClick = { epub.launch(arrayOf("application/epub+zip", "application/octet-stream")) })
-                                    }
-                                    if (goal == QuickStartGoal.COMIC) QuickStartReadingControls(vm, ui, true)
-                                }
-                                QuickStartGoal.AUDIO -> QuickStartReadingControls(vm, ui, false)
-                                QuickStartGoal.MUSIC -> QuickStartMusic(vm)
-                            }
-                        }
-                    }
-                }
-            }
+            QuickStartStep.CONTENT -> Unit // Hosted in the content pager.
             QuickStartStep.THEME -> item("theme") {
                 val appearance = ui.miuixAppearance
                 val modes = if (supportsMiuixGlass()) ReaderInterfaceMode.entries else listOf(ReaderInterfaceMode.MIUIX)
@@ -598,12 +618,14 @@ private fun QuickStartStepContent(
                     androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth()) {
                         listOf(UiTheme.LIGHT to "Sáng", UiTheme.DARK to "Tối").forEach { (theme, label) ->
                             ThemeModePreview(label, theme == UiTheme.DARK, false, appearance.darkStyle, null,
-                                ui.uiTheme == theme, onClick = { vm.setUiTheme(theme) }, modifier = Modifier.weight(1f))
+                                ui.uiTheme == theme, onClick = { setTheme(theme) }, modifier = Modifier.weight(1f))
                         }
                     }
                     QuickStartCard {
-                        RadioButtonPreference(title = "Theo hệ thống", selected = ui.uiTheme == UiTheme.SYSTEM,
-                            onClick = { vm.setUiTheme(UiTheme.SYSTEM) })
+                        SwitchPreference(title = "Theo hệ thống", checked = ui.uiTheme == UiTheme.SYSTEM,
+                            onCheckedChange = { follow ->
+                                setTheme(if (follow) UiTheme.SYSTEM else manualTheme)
+                            })
                         ReaderDropdownPreference(title = "Kiểu giao diện và vật liệu kính", items = modes.map { it.label },
                             selectedIndex = modes.indexOf(appearance.effectiveInterfaceMode).coerceAtLeast(0),
                             onSelectedIndexChange = { vm.setReaderInterfaceMode(modes[it]) })
@@ -688,5 +710,34 @@ private fun QuickStartMusic(vm: PlayerViewModel) {
             else -> "${music.songs.size} bài hát"
         }, onClick = { if (!music.loading) music.refresh() })
         ArrowPreference(title = "Nhập tệp nhạc", onClick = { picker.launch(arrayOf("audio/*")) })
+    }
+}
+
+@Composable
+private fun QuickStartContentTab(
+    goal: QuickStartGoal,
+    vm: PlayerViewModel,
+    ui: UiState,
+    onOpenCatalog: (QuickStartGoal) -> Unit,
+    onImportExtension: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (goal) {
+            QuickStartGoal.TEXT, QuickStartGoal.COMIC -> {
+                val epub = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+                    it?.let(vm::importEpub)
+                }
+                QuickStartCard {
+                    ArrowPreference(title = "Thêm nguồn từ kho", onClick = { onOpenCatalog(goal) })
+                    ArrowPreference(title = "Nhập tiện ích từ tệp", onClick = onImportExtension)
+                    if (goal == QuickStartGoal.TEXT) ArrowPreference(title = "Nhập EPUB",
+                        onClick = { epub.launch(arrayOf("application/epub+zip", "application/octet-stream")) })
+                }
+                if (goal == QuickStartGoal.COMIC) QuickStartReadingControls(vm, ui, true)
+            }
+            QuickStartGoal.AUDIO -> QuickStartReadingControls(vm, ui, false)
+            QuickStartGoal.MUSIC -> QuickStartMusic(vm)
+        }
     }
 }

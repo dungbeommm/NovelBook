@@ -56,7 +56,13 @@ internal fun parseLrc(raw: String): List<Pair<Long, String>> {
     }.filter { it.second.isNotEmpty() }.sortedBy { it.first }.toList()
 }
 
-internal fun musicTime(ms: Long) = "${ms / 60000}:" + (ms / 1000 % 60).toString().padStart(2,'0')
+internal fun musicTime(ms: Long): String {
+    val seconds = ms.coerceAtLeast(0L) / 1000
+    val minutes = seconds / 60
+    val prefix = if (minutes < 60) minutes.toString()
+        else "${minutes / 60}:" + (minutes % 60).toString().padStart(2, '0')
+    return prefix + ":" + (seconds % 60).toString().padStart(2, '0')
+}
 
 private fun lyricOffset(raw: String): Long = Regex("""\[offset:([+-]?\d+)]""", RegexOption.IGNORE_CASE)
     .find(raw)?.groupValues?.get(1)?.toLongOrNull()?.coerceIn(-600_000, 600_000) ?: 0L
@@ -219,7 +225,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                 .graphicsLayer { alpha = if (showLabels) 0f else 1f }
                 .pointerInput(music) {
                     detectTapGestures(onTap = { music.expanded = false }, onDoubleTap = { music.toggle() },
-                        onLongPress = { music.pane = "Lời bài hát" })
+                        onLongPress = { music.pane = LYRICS_SETTINGS })
                 }) {
                 Text(song.title, titleModifier(), style = MiuixTheme.textStyles.title3, maxLines = 1)
                 Text(song.artist, titleModifier(), style = MiuixTheme.textStyles.body2, maxLines = 1,
@@ -415,7 +421,7 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
         state is LyricsUiState.Available -> lyricPagePresentation(state)
         else -> state
     }
-    val pickFile = { music.pane = "Lời bài hát" }
+    val pickFile = { music.pane = LYRICS_SETTINGS }
     var browse by remember { mutableStateOf<LyricBrowseAnchor?>(null) }
     var resume by remember { mutableIntStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -520,9 +526,20 @@ private fun MusicSeek(music: LocalMusic, song: Song, smooth: Boolean) {
     HyperProgressBar(value, music.duration > 0, drag != null, smooth, song.id,
         onPreview = { drag = it },
         onSeek = { position = (it * duration).toLong(); music.seek(position); drag = null })
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-        Text(musicTime((value*duration).toLong()),style=MiuixTheme.textStyles.footnote2)
+    val timeStyle = MiuixTheme.textStyles.footnote2
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val total = remember(duration) { musicTime(duration) }
+    // Reserve equal gutters for the entire track, even with proportional digits.
+    val gutterPx = remember(measurer, total, timeStyle) {
+        val digit = ('0'..'9').maxOf { measurer.measure(it.toString(), timeStyle).size.width }
+        val separator = measurer.measure(":", timeStyle).size.width
+        total.sumOf { if (it == ':') separator else digit }
+    }
+    val gutter = with(androidx.compose.ui.platform.LocalDensity.current) { gutterPx.toDp() }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(musicTime((value * duration).toLong()), Modifier.width(gutter), style = timeStyle, maxLines = 1)
         ProgressInfoLabel(music, song, Modifier.weight(1f).padding(horizontal = 6.dp))
-        Text(musicTime(duration), style = MiuixTheme.textStyles.footnote2)
+        Text(total, Modifier.width(gutter), style = timeStyle, maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }

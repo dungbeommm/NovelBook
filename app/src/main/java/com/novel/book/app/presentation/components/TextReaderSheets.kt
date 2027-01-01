@@ -20,7 +20,6 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.TextReaderSettings
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.screens.ReaderDockButton
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -74,7 +73,6 @@ internal fun TextReaderOptions(vm: PlayerViewModel, prefs: TextReaderSettings, t
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::setTextPhoto) }
     PlayerSheetColumn {
         if (theme) {
-            SmallTitle(text = "Trang sách")
             ReaderDenseInnerCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                 ReadingPaperPreference(prefs.theme) {
                     if (it == PHOTO_PAPER && prefs.photo.isEmpty()) picker.launch(arrayOf("image/*"))
@@ -82,7 +80,6 @@ internal fun TextReaderOptions(vm: PlayerViewModel, prefs: TextReaderSettings, t
                 }
                 ReaderArrowPreference(title = "Chọn ảnh nền", onClick = { picker.launch(arrayOf("image/*")) })
             }
-            SmallTitle(text = "Hiển thị và màn hình")
             PlayerSheetCard {
                 SwitchPreference(title = "Ẩn thanh trạng thái", checked = prefs.hideStatusBar,
                     onCheckedChange = { save(prefs.copy(hideStatusBar = it)) })
@@ -101,7 +98,6 @@ internal fun TextReaderOptions(vm: PlayerViewModel, prefs: TextReaderSettings, t
                     prefs.orientation, { save(prefs.copy(orientation = it)) })
             }
         } else {
-            SmallTitle(text = "Chế độ đọc")
             PlayerSheetCard {
                 ReaderDropdownPreference("Cách đọc", listOf("Cuộn dọc", "Lật ngang"), if (prefs.paged) 1 else 0,
                     { save(prefs.copy(paged = it == 1)) })
@@ -111,7 +107,6 @@ internal fun TextReaderOptions(vm: PlayerViewModel, prefs: TextReaderSettings, t
                     save(prefs.copy(speed = it))
                 }
             }
-            SmallTitle(text = "Phông chữ")
             ReaderDenseInnerCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                 ReaderDropdownPreference("Phông chữ", listOf("Không chân", "Có chân", "Đơn cách", "Theo ứng dụng"),
                     prefs.font, { save(prefs.copy(font = it)) })
@@ -120,7 +115,6 @@ internal fun TextReaderOptions(vm: PlayerViewModel, prefs: TextReaderSettings, t
                     onCheckedChange = { save(prefs.copy(justify = it)) })
                 NumberSetting("Cỡ chữ", prefs.size, 12..40, 20, "sp") { save(prefs.copy(size = it)) }
             }
-            SmallTitle(text = "Bố cục")
             PlayerSheetCard {
                 NumberSetting("Chiều cao dòng", prefs.lineHeight, 110..220, 155, "%") { save(prefs.copy(lineHeight = it)) }
                 NumberSetting("Khoảng cách đoạn", prefs.spacing, 0..36, 12, "dp") { save(prefs.copy(spacing = it)) }

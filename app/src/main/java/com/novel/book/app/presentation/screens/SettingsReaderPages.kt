@@ -148,12 +148,7 @@ internal fun SettingsReaderVoicePage(
     }
 
     if (sourcesSheetOpen) {
-        val groups = remember {
-            listOf(
-                "extension" to "Tiện ích mở rộng",
-                "local" to "Ngoại tuyến",
-            )
-        }
+        val groups = listOf("extension", "local")
         val allEnabled = enabledSourceCount == AVAILABLE_TTS_SOURCES.size
 
         ReaderBottomSheet(
@@ -211,9 +206,8 @@ internal fun SettingsReaderVoicePage(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    groups.forEach { (groupKey, groupTitle) ->
+                    groups.forEach { groupKey ->
                         Column {
-                            SettingsSubHeader(groupTitle)
                             SettingsPreferenceGroup {
                                 AVAILABLE_TTS_SOURCES.filter { it.group == groupKey }.forEach { source ->
                                     SwitchPreference(
