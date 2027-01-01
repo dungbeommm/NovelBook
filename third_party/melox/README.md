@@ -26,3 +26,5 @@ The Dynamic Flow renderer, noise shader, and box blur are adapted from Melox by 
 - [Dynamic Flow and blurred artwork source](https://github.com/Inefy-03/Melox/tree/4febe28c7097589bd6defb500142d7b0e916d9a5/app/src/main/java/com/melox/player/ui/component/playback)
 
 PlayerTransport.kt adapts AnimatedPlayPauseButton (PlayerDetails.kt) and PlayerTrackSkipButton.kt from the same revision, with TrackSkipIconMotion, PlayerControlPressFeedback, PlayerControlIconTransition and the four previous/next triangle and bar vectors. NovelBook gates skip motion on the media state.
+
+[Melox d19d5a1](https://github.com/Inefy-03/Melox/tree/d19d5a1a928f2a7865ec3cb298d05ba0cf644772) by Inefy-03 and contributors (GPL-3.0) supplies the updated lyric parsers, priority, timed translations, compact lyrics, reading support, spectrum processing and playback device handling. NovelBook adapts the controls and sheets to its own player and settings. Reading dictionaries and their respective notices are in app/src/main/assets/readings.

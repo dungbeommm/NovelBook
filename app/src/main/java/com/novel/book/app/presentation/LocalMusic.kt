@@ -5,6 +5,9 @@ import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.presentation.melox.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import android.Manifest
+import com.novel.book.app.presentation.melox.LyricsOrder
+import com.novel.book.app.presentation.melox.LyricsPriority
+import com.novel.book.app.presentation.melox.LyricReadings
 import android.app.Application
 import android.content.ComponentName
 import android.content.ContentUris
@@ -62,7 +65,10 @@ class LocalMusicService : MediaSessionService(), Player.Listener {
     private lateinit var session: MediaSession
     override fun onCreate() {
         super.onCreate()
-        val renderers = DefaultRenderersFactory(this)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
+                super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let(::MusicSpectrumSink)
+        }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         val player = ExoPlayer.Builder(this, renderers)
@@ -178,7 +184,7 @@ private fun querySongs(context: Context, withBitrate: Boolean, onlyIds: List<Lon
 
 internal fun musicQueueDirection(from: Int, to: Int) = if (to >= 0 && to < from) -1 else 1
 
-internal enum class MusicCover(val label: String) { NORMAL("Thường"), CIRCLE("Tròn"), IMMERSIVE("Immersive") }
+internal enum class MusicCover(val label: String) { NORMAL("Thường"), CIRCLE("Tròn"), IMMERSIVE("Toàn màn hình") }
 
 internal data class MusicAppearance(
     val cover: MusicCover = MusicCover.NORMAL,
@@ -205,8 +211,55 @@ internal fun musicScanMessage(before: Map<String, Song>, after: Map<String, Song
 internal class LocalMusic(private val app: Application, private val scope: CoroutineScope,
     private val sessions: MiniSessionStore) : Player.Listener, MediaController.Listener {
     private val prefs = app.getSharedPreferences(MUSIC_PREFS, Context.MODE_PRIVATE)
+    private val display = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    fun option(name: String, default: Int = 0) = display[name] ?: prefs.getInt("display_$name", default)
+    fun optionEnabled(name: String, default: Boolean = false) = option(name, if (default) 1 else 0) == 1
+    fun setOption(name: String, value: Int) {
+        display[name] = value
+        prefs.edit().putInt("display_$name", value).apply()
+    }
+    val advanceLyrics get() = wordMode != 3 && optionEnabled("early")
+    val translations get() = optionEnabled("translation", true)
+
     private fun ids(key: String) = prefs.getString(key, "").orEmpty().lines().filter(String::isNotBlank)
     private fun save(key: String, list: List<String>) = prefs.edit().putString(key, list.joinToString("\n")).apply()
+    var hiddenIds by mutableStateOf(ids("hidden_tracks").toSet())
+        private set
+    var playlistNames by mutableStateOf(ids("playlist_names"))
+        private set
+    var playlistFilter by mutableStateOf<String?>(null)
+    var playlistRevision by mutableIntStateOf(0)
+        private set
+
+    fun playlist(name: String) = ids("playlist:$name")
+    fun addToPlaylist(name: String, song: Song) {
+        if (name.isBlank()) return
+        val updated = (playlist(name) + song.id).distinct()
+        playlistNames = (playlistNames + name).distinct()
+        prefs.edit().putString("playlist_names", playlistNames.joinToString("\n"))
+            .putString("playlist:$name", updated.joinToString("\n")).apply()
+        playlistRevision++
+    }
+
+    fun hideSong(song: Song) {
+        hiddenIds = hiddenIds + song.id
+        save("hidden_tracks", hiddenIds.toList())
+    }
+
+    fun restoreHidden() {
+        hiddenIds = emptySet()
+        save("hidden_tracks", emptyList())
+    }
+
+    fun fileDeleted(song: Song) {
+        save("imported", ids("imported") - song.id)
+        save("recent", ids("recent") - song.id)
+        recent = recent.filterNot { it.id == song.id }
+        playlistNames.forEach { name -> save("playlist:$name", playlist(name) - song.id) }
+        playlistRevision++
+        refresh()
+    }
+
     private fun lyricFile(song: Song): File {
         val key = android.util.Base64.encodeToString(song.id.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
         return File(File(app.filesDir, "local_music_lyrics"), key.chunked(100).joinToString("/") + ".txt")
@@ -233,10 +286,10 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         prefs.edit().putBoolean("show_artwork_lyrics", show).apply()
     }
 
-    var lyricSize by mutableIntStateOf(prefs.getInt("lyrics_size", 25))
+    var lyricSize by mutableIntStateOf(prefs.getInt("lyrics_size", 24))
         private set
     fun resizeLyrics(size: Int) {
-        lyricSize = size.coerceIn(16, 38)
+        lyricSize = size.coerceIn(16, 48)
         prefs.edit().putInt("lyrics_size", lyricSize).apply()
     }
 
@@ -257,10 +310,21 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     }
 
     suspend fun lyrics(song: Song): String? = withContext(Dispatchers.IO) {
-        fun embedded() = embeddedLyrics(app, song, preferTtml)
-        fun external() = companionLyrics(app, song, lyricsFolder, preferTtml)
-        runCatching { lyricFile(song).readText() }.getOrNull()
-            ?: if (preferFolder) external() ?: embedded() else embedded() ?: external()
+        runCatching { lyricFile(song).readText() }.getOrNull()?.let { return@withContext it }
+        val order = lyricOrder
+        val files by lazy { companionFiles(app, song, lyricsFolder) }
+        fun read(ext: String) = files[ext]?.let { runCatching { readLyricText(app, it) }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+        order.items.firstNotNullOfOrNull { item ->
+            when (item) {
+                LyricsPriority.EMBEDDED -> embeddedLyrics(app, song,
+                    order.items.indexOf(LyricsPriority.TTML) < order.items.indexOf(LyricsPriority.LRC))
+                LyricsPriority.LRC -> read("lrc") ?: read("spl")
+                LyricsPriority.TTML -> read("ttml")
+                LyricsPriority.OTHER -> order.otherFormats.firstNotNullOfOrNull { read(it.name.lowercase()) }
+                    ?: read("srt") ?: read("vtt") ?: read("txt")
+            }
+        }
     }
 
     suspend fun importLyrics(song: Song, uri: Uri): String = withContext(Dispatchers.IO) {
@@ -322,7 +386,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var queueVisible by mutableStateOf(false)
     var shuffleRequest by mutableIntStateOf(0)
     var actionSong by mutableStateOf<Song?>(null)
-    var actionRows by mutableStateOf<List<Song>>(emptyList())
     var volume by mutableFloatStateOf(musicVolume(prefs.getFloat(MUSIC_VOLUME, 1f)))
         private set
     var appearance by mutableStateOf(MusicAppearance(
@@ -381,25 +444,30 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         private set
     var miniLyrics by mutableStateOf(prefs.getBoolean("mini_lyrics", true))
         private set
-    var preferFolder by mutableStateOf(prefs.getBoolean("lyrics_external", false))
+    val readings by lazy { LyricReadings { app.assets.open("readings/$it") } }
+    var lyricOrder by mutableStateOf(LyricsOrder.restore(prefs.getString("lyrics_order", null),
+        if (prefs.getBoolean("lyrics_external", false)) "SIDECAR" else "EMBEDDED",
+        prefs.getString("lyrics_other", null) ?: if (prefs.getBoolean("lyrics_ttml", false)) "TTML" else "LRC"))
         private set
-    var preferTtml by mutableStateOf(prefs.getBoolean("lyrics_ttml", false))
-        private set
+
+    fun prioritize(order: LyricsOrder) {
+        lyricOrder = order
+        prefs.edit().putString("lyrics_order", order.items.joinToString(",") { it.name })
+            .putString("lyrics_other", order.otherFirst.name).apply()
+    }
+
     var lyricRevision by mutableIntStateOf(0)
         private set
 
     fun lyricOptions(weight: Int = lyricWeight, mini: Boolean = miniLyrics,
-                     folder: Boolean = preferFolder, ttml: Boolean = preferTtml,
                      readings: Boolean = showReadings, preview: Int = previewSize) {
         showReadings = readings
         previewSize = preview
         lyricWeight = weight
         miniLyrics = mini
-        preferFolder = folder
-        preferTtml = ttml
         prefs.edit().putBoolean("lyric_readings", readings).putInt("preview_size", preview)
             .putInt("lyrics_weight", weight).putBoolean("mini_lyrics", mini)
-            .putBoolean("lyrics_external", folder).putBoolean("lyrics_ttml", ttml).apply()
+            .apply()
     }
 
     var lyricAlign by mutableIntStateOf(prefs.getInt("lyric_align", 0))

@@ -185,11 +185,12 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         "speed", "audio" -> "Âm thanh"
         "voice" -> "Giọng đọc"
         "sleep" -> "Hẹn giờ tắt"
-        "player_options", "more" -> "Tuỳ chọn trình phát"
+        "player_options", "more" -> null
         else -> return
     }
 
-    PlayerBottomSheet(title, vm::closeSheet) {
+    PlayerBottomSheet(title, vm::closeSheet, scrollBody = sheet in setOf(TEXT_READER_TYPE, TEXT_READER_THEME, "player_options", "more", "speed", "audio", "sleep") ||
+        (sheet == "voice" && !useReaderWideLayout())) {
         when (sheet) {
             "chapters" -> ChapterListSheetContent(vm, ui)
             TEXT_READER_MARKS -> TextBookmarks(vm, ui)
@@ -204,8 +205,9 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-internal fun PlayerBottomSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun PlayerBottomSheet(title: String?, onDismiss: () -> Unit, scrollBody: Boolean = true, content: @Composable () -> Unit) {
     ReaderBottomSheet(
+        scrollBody = scrollBody,
         show = true,
         sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
         title = title,
@@ -219,8 +221,6 @@ internal fun PlayerBottomSheet(title: String, onDismiss: () -> Unit, content: @C
 @Composable
 private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
     PlayerSheetColumn {
-        PlaybackOptionsPreferences(vm, ui)
-        ReadingDisplayPreferences(vm, ui)
         StoryActionPreferences(vm, ui)
     }
 }
@@ -230,7 +230,7 @@ internal fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
+            .then(com.novel.book.app.presentation.LocalSheetScroll.current ?: Modifier.verticalScroll(rememberScrollState()))
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
@@ -764,7 +764,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
+internal fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Hiển thị")
         PlayerSheetCard {
@@ -817,7 +817,7 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
+internal fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Phát truyện")
         PlayerSheetCard {
@@ -847,8 +847,33 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
     val chapterUrl = story.chapterUrl
     val epub = story.sourceType == StorySourceType.EPUB
 
+    PlayerSheetCard {
+        BasicComponent(title = story.title, summary = listOfNotNull(
+            maxOf(story.totalChapters, ui.tocUrls.size).takeIf { it > 0 }?.let { "$it chương" },
+            story.source?.takeIf { it.isNotBlank() } ?: story.storyUrl?.let { android.net.Uri.parse(it).host }
+                ?: "EPUB".takeIf { epub },
+        ).joinToString(" · "), startAction = {
+            CoverArt(story, modifier = Modifier.padding(end = 12.dp).size(48.dp, 72.dp), corner = 8.dp)
+        })
+    }
+
     Column {
-        SettingsSubHeader("Thư viện và ngoại tuyến")
+        SettingsSubHeader("Thông tin và liên kết")
+        PlayerSheetCard {
+            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url, vm) }
+            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url, vm) }
+            ArrowPreference(
+                title = "Xem thông tin truyện",
+                onClick = {
+                    vm.closeSheet()
+                    vm.openStoryDetail(story)
+                },
+            )
+        }
+    }
+
+    Column {
+        SettingsSubHeader("Thư viện và tải xuống")
         PlayerSheetCard {
             ArrowPreference(
                 title = if (savedInLibrary) "Đã lưu trong thư viện" else "Lưu vào thư viện",
@@ -877,21 +902,6 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
                             )
                         }
                     }
-                },
-            )
-        }
-    }
-
-    Column {
-        SettingsSubHeader("Thông tin và liên kết")
-        PlayerSheetCard {
-            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url, vm) }
-            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url, vm) }
-            ArrowPreference(
-                title = "Xem thông tin truyện",
-                onClick = {
-                    vm.closeSheet()
-                    vm.openStoryDetail(story)
                 },
             )
         }

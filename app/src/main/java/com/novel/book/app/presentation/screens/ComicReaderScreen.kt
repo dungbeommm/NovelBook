@@ -1413,7 +1413,7 @@ private fun ComicReaderSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val autoBrightness = ui.comicBrightness < 0f
-    ReaderBottomSheet(
+    ReaderBottomSheet(scrollBody = true,
         show = true,
         onDismissRequest = onDismiss,
         title = "Cài đặt đọc truyện tranh",
@@ -1423,7 +1423,7 @@ private fun ComicReaderSettingsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 560.dp)
-                .verticalScroll(rememberScrollState())
+                .then(com.novel.book.app.presentation.LocalSheetScroll.current ?: Modifier.verticalScroll(rememberScrollState()))
                 .padding(bottom = 16.dp),
         ) {
             SmallTitle(text = "Chế độ đọc")

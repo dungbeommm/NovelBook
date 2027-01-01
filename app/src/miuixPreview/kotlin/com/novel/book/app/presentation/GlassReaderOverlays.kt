@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -257,6 +258,7 @@ internal fun GlassReaderDialog(
 @Composable
 @RequiresApi(33)
 internal fun GlassReaderBottomSheet(
+    scrollBody: Boolean,
     show: Boolean,
     onDismissRequest: () -> Unit,
     title: String? = null,
@@ -270,7 +272,10 @@ internal fun GlassReaderBottomSheet(
     content: @Composable () -> Unit,
 ) {
     val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current
+    val scroll = androidx.compose.foundation.rememberScrollState()
     GlassBottomSheet(
+        progressiveBlur = true,
+        scrollOffset = if (scrollBody) ({ scroll.value.toFloat() }) else null,
         show = show,
         enableNestedScroll = enableNestedScroll,
         modifier = modifier,
@@ -284,13 +289,16 @@ internal fun GlassReaderBottomSheet(
         sheetMaxWidth = sheetMaxWidth,
         containerColor = readerSheetBackground(),
         renderInRootScaffold = true,
-    ) {
+    ) { headerPadding ->
         CompositionLocalProvider(
             LocalSearchSheetBackdrop provides LocalModalSurfaceBackdrop.current,
             LocalInsideReaderMaterial provides false,
             LocalPageWallpaperBackdrop provides LocalModalSurfaceBackdrop.current,
-            content = content,
-        )
+            LocalSheetScroll provides if (scrollBody) Modifier.verticalScroll(scroll).padding(headerPadding) else null,
+        ) {
+
+            Box(if (scrollBody) Modifier else Modifier.padding(headerPadding)) { content() }
+        }
     }
 }
 
@@ -379,3 +387,5 @@ internal fun GlassReaderAnchoredPopup(
         onDispose { menus.remove(position) }
     }
 }
+
+internal val LocalSheetScroll = androidx.compose.runtime.staticCompositionLocalOf<Modifier?> { null }

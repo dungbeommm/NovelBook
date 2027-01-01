@@ -71,7 +71,7 @@ internal fun SettingsScalePreference(appearance: MiuixAppearance, onChange: (Boo
         },
     )
 
-    ReaderBottomSheet(show = editing, title = title, onDismissRequest = { editing = false }) {
+    ReaderBottomSheet(scrollBody = true, show = editing, title = title, onDismissRequest = { editing = false }) {
         val entered = input.text.toString().toIntOrNull()?.takeIf { it in range }
         val preview = if (auto) automatic else entered ?: appearance.scalePercent
         val density = LocalDensity.current
@@ -81,7 +81,7 @@ internal fun SettingsScalePreference(appearance: MiuixAppearance, onChange: (Boo
         val fieldLabel = "Tỷ lệ (${range.first}–${range.last}%)"
 
         Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().imePadding().then(com.novel.book.app.presentation.LocalSheetScroll.current ?: Modifier.verticalScroll(rememberScrollState())),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             InformationCard {

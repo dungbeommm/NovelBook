@@ -161,6 +161,10 @@ internal fun MusicSheets(
 ) {
     if (music.pane.isEmpty()) return
     fun dismiss() { music.pane = "" }
+    if (music.pane == "Thứ tự ưu tiên lời") {
+        LyricPrioritySheet(music) { music.pane = "Lời bài hát" }
+        return
+    }
     PlayerBottomSheet(music.pane, ::dismiss) {
         key(music.pane) {
             if (music.pane == "Hẹn giờ") {
@@ -195,44 +199,53 @@ internal fun MusicSheets(
                     "Lời bài hát" -> {
                         SettingsSubHeader("Hiển thị")
                         PlayerSheetCard {
-                            SwitchPreference(title = "Ẩn các nút trên trang lời bài hát",
-                                checked = music.hideControlsOnLyrics, onCheckedChange = music::hideLyricControls)
-                            SwitchPreference(title = "Hiện lời bên dưới ảnh bìa",
-                                checked = music.showArtworkLyrics, onCheckedChange = music::showLyricsUnderCover)
-                        }
-                        PlayerSheetCard {
-                            ReaderDropdownPreference(title = "Căn lời bài hát",
-                                items = listOf("Tự động", "Trái", "Giữa", "Phải"), selectedIndex = music.lyricAlign,
-                                onSelectedIndexChange = { music.changeLyricStyle(align = it) })
-                            SwitchPreference(title = "Hiện phiên âm có trong TTML", checked = music.showReadings,
-                                onCheckedChange = { music.lyricOptions(readings = it) })
-                            SwitchPreference(title = "Làm mờ dòng ở xa", checked = music.lyricBlur,
+                            SwitchPreference(title = "Căn trái tiêu đề trình phát", checked = music.optionEnabled("left"),
+                                onCheckedChange = { music.setOption("left", if (it) 1 else 0) })
+                            SwitchPreference(title = "Căn giữa lời bài hát", checked = music.lyricAlign == 2,
+                                onCheckedChange = { music.changeLyricStyle(align = if (it) 2 else 0) })
+                            PreciseSliderPreference(title = "Cỡ chữ", value = music.lyricSize.toFloat(), defaultValue = 24f,
+                                valueRange = 16f..48f, steps = 31, inputUnit = "sp", valueText = { "${it.roundToInt()} sp" },
+                                onValueChange = { music.resizeLyrics(it.roundToInt()) })
+                            PreciseSliderPreference(title = "Độ đậm chữ", value = music.lyricWeight.toFloat(), defaultValue = 400f,
+                                valueRange = 100f..900f, steps = 7, inputUnit = "", valueText = { it.roundToInt().toString() },
+                                onValueChange = { music.lyricOptions(weight = (it / 100).roundToInt() * 100) })
+                            SwitchPreference(title = "Làm mờ lời bài hát", checked = music.lyricBlur,
                                 onCheckedChange = { music.changeLyricStyle(blur = it) })
-                            ReaderDropdownPreference(title = "Hiệu ứng từng từ",
+                            ReaderDropdownPreference(title = "Hiệu ứng từng chữ",
                                 items = listOf("Dòng có mốc từng từ", "Mở rộng cho cả bài", "Luôn bật", "Tắt"),
-                                selectedIndex = music.wordMode,
-                                onSelectedIndexChange = { music.changeLyricStyle(motion = it) })
+                                selectedIndex = music.wordMode, onSelectedIndexChange = { music.changeLyricStyle(motion = it) })
+                            if (music.wordMode != 3) SwitchPreference(title = "Chuyển dòng sớm", checked = music.advanceLyrics,
+                                onCheckedChange = { music.setOption("early", if (it) 1 else 0) })
+                            SwitchPreference(title = "Ẩn nút điều khiển trên trang lời bài hát",
+                                checked = music.hideControlsOnLyrics, onCheckedChange = music::hideLyricControls)
+                            SwitchPreference(title = "Hiện lời dưới bìa",
+                                checked = music.showArtworkLyrics, onCheckedChange = music::showLyricsUnderCover)
+                            if (music.showArtworkLyrics) PreciseSliderPreference(
+                                title = "Cỡ lời dưới bìa", value = music.previewSize.toFloat(), defaultValue = 16f,
+                                valueRange = 12f..24f, steps = 11, inputUnit = "sp", valueText = { "${it.roundToInt()} sp" },
+                                onValueChange = { music.lyricOptions(preview = it.roundToInt()) })
                             SwitchPreference(title = "Hiện lời trên trình phát thu nhỏ", checked = music.miniLyrics,
                                 onCheckedChange = { music.lyricOptions(mini = it) })
                         }
-                        SettingsSubHeader("Cỡ chữ và đồng bộ")
+                        SettingsSubHeader("Bản dịch và phiên âm")
                         PlayerSheetCard {
-                            ReaderDropdownPreference(title = "Độ đậm chữ",
-                                items = listOf("Thường", "Vừa", "Đậm vừa", "Đậm"),
-                                selectedIndex = music.lyricWeight / 100 - 4,
-                                onSelectedIndexChange = { music.lyricOptions(weight = 400 + it * 100) })
-                            PreciseSliderPreference(
-                                title = "Cỡ chữ", value = music.lyricSize.toFloat(), defaultValue = 25f,
-                                valueRange = 16f..38f, steps = 21, inputUnit = "sp",
-                                valueText = { "${it.roundToInt()} sp" },
-                                onValueChange = { music.resizeLyrics(it.roundToInt()) },
-                            )
-                            if (music.showArtworkLyrics) PreciseSliderPreference(
-                                title = "Cỡ lời dưới bìa", value = music.previewSize.toFloat(), defaultValue = 16f,
-                                valueRange = 12f..24f, steps = 11, inputUnit = "sp",
-                                valueText = { "${it.roundToInt()} sp" },
-                                onValueChange = { music.lyricOptions(preview = it.roundToInt()) },
-                            )
+                            SwitchPreference(title = "Hiện bản dịch", checked = music.translations,
+                                onCheckedChange = { music.setOption("translation", if (it) 1 else 0) })
+                            if (music.translations) ReaderDropdownPreference(title = "Ngôn ngữ bản dịch",
+                                items = listOf("Tự động", "Tất cả", "Tiếng Trung", "Tiếng Anh"), selectedIndex = music.option("language"),
+                                onSelectedIndexChange = { music.setOption("language", it) })
+                            SwitchPreference(title = "Hiện phiên âm", checked = music.showReadings,
+                                onCheckedChange = { music.lyricOptions(readings = it) })
+                            if (music.showReadings) {
+                                SwitchPreference(title = "Tự động tạo cách đọc", checked = music.optionEnabled("autoReading", true),
+                                    onCheckedChange = { music.setOption("autoReading", if (it) 1 else 0) })
+                                if (music.optionEnabled("autoReading", true)) ReaderDropdownPreference(title = "Cách đọc tiếng Nhật",
+                                    items = listOf("Romaji", "Romaji cho chữ Hán", "Furigana"), selectedIndex = music.option("reading"),
+                                    onSelectedIndexChange = { music.setOption("reading", it) })
+                            }
+                        }
+                        SettingsSubHeader("Đồng bộ")
+                        PlayerSheetCard {
                             PreciseSliderPreference(
                                 title = "Độ trễ", value = music.lyricDelay.toFloat(), defaultValue = 0f,
                                 valueRange = -5000f..5000f, steps = 99, inputUnit = "ms",
@@ -243,11 +256,14 @@ internal fun MusicSheets(
                         }
                         SettingsSubHeader("Nguồn lời bài hát")
                         PlayerSheetCard {
-                            SwitchPreference(title = "Ưu tiên thư mục lời thay vì lời nhúng", checked = music.preferFolder,
-                                onCheckedChange = { music.lyricOptions(folder = it) })
-                            SwitchPreference(title = "Ưu tiên TTML thay vì LRC", checked = music.preferTtml,
-                                onCheckedChange = { music.lyricOptions(ttml = it) })
-                            ReaderBasicComponent(title = "Chọn tệp lời", summary = "LRC, TTML, SRT, VTT hoặc TXT",
+                            val order = music.lyricOrder
+                            val labels = listOf("Lời nhúng", "LRC / SPL", "TTML", "Định dạng khác")
+                            ReaderBasicComponent(title = "Thứ tự ưu tiên lời",
+                                summary = order.items.joinToString(" → ") { labels[it.ordinal] },
+                                onClick = { music.pane = "Thứ tự ưu tiên lời" })
+                            ReaderDropdownPreference(title = "Ưu tiên định dạng khác", items = order.otherFormats.map { it.name },
+                                selectedIndex = 0, onSelectedIndexChange = { music.prioritize(order.copy(otherFirst = order.otherFormats[it])) })
+                            ReaderBasicComponent(title = "Chọn tệp lời", summary = "LRC, SPL, TTML, YRC, KRC, QRC, LYS, SRT, VTT hoặc TXT",
                                 onClick = { dismiss(); pick() })
                             ReaderBasicComponent(title = "Chọn thư mục lời tự động",
                                 summary = "Tìm tệp cùng tên với bài hát trong thư mục được cấp quyền",
@@ -289,5 +305,30 @@ private fun MusicSystemEffects(music: LocalMusic) {
             })
         })
         if (miSound != null) ReaderArrowPreference(title = "Mi Sound", onClick = { open(miSound) })
+    }
+}
+
+// Melox LyricsPrioritySheet, d19d5a1. Reuse the queue's drag controller.
+@Composable
+private fun LyricPrioritySheet(music: LocalMusic, back: () -> Unit) {
+    var order by remember { mutableStateOf(music.lyricOrder) }
+    val list = rememberLazyListState()
+    val reorder = rememberReorderableLazyListState(list) { from, to ->
+        order = order.move(from.index, to.index)
+    }
+    val labels = listOf("Lời nhúng", "LRC / SPL", "TTML", "Định dạng khác")
+    val done = { music.prioritize(order); back() }
+    PlayerBottomSheet("Thứ tự ưu tiên lời", done, scrollBody = false) {
+        LazyColumn(Modifier.fillMaxWidth(), state = list, userScrollEnabled = !reorder.isAnyItemDragging) {
+            itemsIndexed(order.items, key = { _, row -> row.name }) { index, row ->
+                ReorderableItem(reorder, key = row.name) { dragging ->
+                    ReaderBasicComponent(title = labels[row.ordinal], holdDownState = dragging,
+                        endActions = {
+                            Icon(ReaderIcons.Sort1, "Kéo để sắp xếp", Modifier.size(44.dp).draggableHandle().padding(10.dp))
+                        }, onClick = { order = order.move(index, 0) })
+                }
+            }
+        }
+        ReaderTextButton("Xong", done, Modifier.fillMaxWidth())
     }
 }

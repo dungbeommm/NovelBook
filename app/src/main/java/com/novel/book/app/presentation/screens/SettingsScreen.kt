@@ -145,6 +145,10 @@ internal object SettingsRoute {
     const val APPEARANCE_FONT = "appearance_font"
     const val APPEARANCE_LAYOUT = "appearance_layout"
     const val APPEARANCE_LAYOUT_DOCK = "appearance_layout_dock"
+    const val APPEARANCE_MUSIC = "appearance_music"
+    const val APPEARANCE_COVER = "appearance_cover"
+    const val APPEARANCE_SONGS = "appearance_songs"
+    const val APPEARANCE_AUDIO = "appearance_audio"
     const val READER_VOICE = "reader_voice"
     const val VOICE_MODELS = "voice_models"
     const val VOICE_API = "voice_api"
@@ -259,6 +263,10 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Thanh phát thu nhỏ và tiến độ trên bìa thư viện"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Thanh phát thu nhỏ", "Kiểu cố định hoặc nổi cho truyện, nhạc và phim"),
+    SettingsCategory(SettingsRoute.APPEARANCE_MUSIC, "Giao diện phát nhạc", "Phổ âm thanh, tiến trình và màn hình"),
+    SettingsCategory(SettingsRoute.APPEARANCE_COVER, "Kiểu trang phát", "Ảnh bìa, nền và hiệu ứng lật"),
+    SettingsCategory(SettingsRoute.APPEARANCE_SONGS, "Danh sách bài hát", "Ảnh bìa trong danh sách"),
+    SettingsCategory(SettingsRoute.APPEARANCE_AUDIO, "Giao diện phát Audio", "Phát truyện, hiển thị và lời truyện"),
     SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải mô hình giọng ngoại tuyến và nhân bản giọng"),
     SettingsCategory(SettingsRoute.VOICE_API, "Giọng tiện ích & nghe thử", "Tìm kiếm, nghe thử giọng tiện ích và hệ thống"),
     SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Thay cách đọc tên riêng, từ viết tắt và thuật ngữ"),
@@ -276,6 +284,10 @@ private val settingsSearchKeywords = mapOf(
 
 private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsRoute.APPEARANCE_LAYOUT
+    SettingsRoute.APPEARANCE_MUSIC -> SettingsRoute.APPEARANCE_LAYOUT
+    SettingsRoute.APPEARANCE_COVER -> SettingsRoute.APPEARANCE_MUSIC
+    SettingsRoute.APPEARANCE_SONGS -> SettingsRoute.APPEARANCE_LAYOUT
+    SettingsRoute.APPEARANCE_AUDIO -> SettingsRoute.APPEARANCE_LAYOUT
     SettingsRoute.APPEARANCE_STYLE,
     SettingsRoute.APPEARANCE_FONT,
     SettingsRoute.APPEARANCE_ICON,
@@ -300,6 +312,10 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE_ICON -> "Biểu tượng ứng dụng"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Thanh phát thu nhỏ"
+    SettingsRoute.APPEARANCE_MUSIC -> "Giao diện phát nhạc"
+    SettingsRoute.APPEARANCE_COVER -> "Kiểu trang phát"
+    SettingsRoute.APPEARANCE_SONGS -> "Danh sách bài hát"
+    SettingsRoute.APPEARANCE_AUDIO -> "Giao diện phát Audio"
     SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
     SettingsRoute.VOICE_API -> "Giọng tiện ích & nghe thử"
@@ -596,6 +612,10 @@ internal fun SettingsScreen(
                             onNavigate = navigateTo,
                         )
                         SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
+                        SettingsRoute.APPEARANCE_MUSIC -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_MUSIC, navigateTo = { navigateTo(it) })
+                        SettingsRoute.APPEARANCE_COVER -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_COVER, navigateTo = { navigateTo(it) })
+                        SettingsRoute.APPEARANCE_SONGS -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_SONGS, navigateTo = { navigateTo(it) })
+                        SettingsRoute.APPEARANCE_AUDIO -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_AUDIO, navigateTo = { navigateTo(it) })
                         SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
                             vm = vm,
                             ui = ui,

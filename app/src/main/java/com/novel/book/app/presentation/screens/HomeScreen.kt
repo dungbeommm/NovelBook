@@ -163,7 +163,7 @@ internal fun HomeScreen(
             .distinctBy { it.id }
     }
     var recentTab by rememberSaveable { mutableIntStateOf(0) }
-    val recentMusic = vm.music.recent.take(6)
+    val recentMusic = vm.music.recent.filterNot { it.id in vm.music.hiddenIds }.take(6)
     val recentFilms = remember(films) { recentMovies(films) }
     val novels = remember(resumeStories) { recentStories(resumeStories, comics = false) }
     val comicsHistory = remember(resumeStories) { recentStories(resumeStories, comics = true) }
@@ -611,6 +611,14 @@ internal fun BoxScope.GradientCoverArtwork(
 internal fun bannerStories(novel: Story?, comic: Story?): List<Story> =
     listOfNotNull(novel, comic).sortedByDescending { maxOf(it.updatedAt, it.lastListenedAt) }
 
+internal enum class BannerLayout { EMPTY, SONG, STORY, PAIR, STORIES, FULL }
+
+internal fun bannerLayout(stories: Int, music: Boolean) = when (stories) {
+    0 -> if (music) BannerLayout.SONG else BannerLayout.EMPTY
+    1 -> if (music) BannerLayout.PAIR else BannerLayout.STORY
+    else -> if (music) BannerLayout.FULL else BannerLayout.STORIES
+}
+
 internal class HomeLaunchFrame(storyCount: Int, hasSong: Boolean) {
     var placed by mutableStateOf(false)
     var leftReady by mutableStateOf(storyCount == 0 || (storyCount == 1 && !hasSong))
@@ -626,7 +634,14 @@ private fun ResumeBanner(
 ) {
     val first = stories.firstOrNull()
     val second = stories.getOrNull(1)
-    if (first == null && song == null) return
+    val layout = bannerLayout(stories.size, song != null)
+    val dimensions = when (layout) {
+        BannerLayout.EMPTY -> return
+        BannerLayout.SONG -> Modifier.height(100.dp)
+        BannerLayout.STORY -> Modifier.height(124.dp)
+        BannerLayout.PAIR -> Modifier.height(144.dp)
+        BannerLayout.STORIES, BannerLayout.FULL -> Modifier.aspectRatio(1.85f)
+    }
     val gap = 10.dp
     val corner = 18.dp
     val shape = RoundedCornerShape(corner)
@@ -636,7 +651,7 @@ private fun ResumeBanner(
         if (!story.isComic && !story.readText && ui.activeStory?.id == story.id && !ui.isTextReader)
             vm.togglePlayIfPaused()
     }
-    BoxWithConstraints(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)) {
+    BoxWithConstraints(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().then(dimensions)) {
         val height = maxHeight
         val split = first != null && (second != null || song != null)
         val story = if (split) second else first
@@ -648,11 +663,16 @@ private fun ResumeBanner(
         val render = visible && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && ui.currentTab == Tab.HOME && !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
             !vm.music.expanded && ui.standaloneSettingsRoute == null && ui.sheet == null
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            if (split) {
-                var caption by remember(first.id) { mutableIntStateOf(0) }
+            val twoCovers = layout == BannerLayout.STORIES
+            for (index in 0 until (if (twoCovers) 2 else if (split) 1 else 0)) {
+                val first = stories[index]
+                var caption by remember { mutableIntStateOf(0) }
                 var loaded by remember(first.id, first.coverUrl) { mutableStateOf(first.coverUrl.isNullOrBlank()) }
-                LaunchedEffect(launch, loaded, caption) { launch.leftReady = loaded && caption > 0 }
-                Box(Modifier.weight(.42f).fillMaxHeight()
+                LaunchedEffect(launch, loaded, caption) {
+                    if (index == 0) launch.leftReady = loaded && caption > 0
+                    else launch.storyReady = loaded && caption > 0
+                }
+                Box(Modifier.weight(if (twoCovers) 1f else .42f).fillMaxHeight()
                     .clip(shape).readerPressClick { open(first) }) {
                     GradientCoverArtwork(coverClearFraction(bannerPx, caption)) { modifier ->
                         CoverArt(first, modifier = modifier, corner = 0.dp, sizeHintPx = 560, onArtwork = { loaded = true })
@@ -661,7 +681,7 @@ private fun ResumeBanner(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth().onSizeChanged { caption = it.height })
                 }
             }
-            Column(Modifier.weight(.58f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            if (!twoCovers) Column(Modifier.weight(.58f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                 if (story != null) {
                     var art by remember(story.id, story.coverUrl) {
                         mutableStateOf(if (story.coverUrl.isNullOrBlank()) BannerArtwork(null) else null)
@@ -685,19 +705,31 @@ private fun ResumeBanner(
                         .readerPressClick(onClickLabel = "Phát nhạc") { vm.music.playRecent(song) }) {
                         PlayerBackdrop("music:${song.id}", song.artwork, art,
                             render, ui.smoothAnimations && !launching, Modifier.matchParentSize(), launch) { launch.musicReady = it }
-                        val side = bannerAlbumSide(maxHeight)
-                        val albumInset = (maxHeight - side) / 2
-                        Row(Modifier.fillMaxSize().padding(horizontal = albumInset),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val stacked = layout == BannerLayout.PAIR
+                        val side = when (layout) {
+                            BannerLayout.PAIR -> minOf(76.dp, maxWidth - 16.dp)
+                            BannerLayout.SONG -> 64.dp
+                            else -> bannerAlbumSide(maxHeight)
+                        }
+                        val albumInset = if (stacked) 8.dp else (maxHeight - side) / 2
+                        val album: @Composable () -> Unit = {
                             key(song.id, song.artwork) {
-                                AlbumArt(song, Modifier.size(side), (corner - albumInset).coerceAtLeast(0.dp)) { art = BannerArtwork(it) }
+                                AlbumArt(song, Modifier.size(side), (corner - albumInset).coerceAtLeast(8.dp)) { art = BannerArtwork(it) }
                             }
-                            Column(Modifier.weight(1f)) {
+                        }
+                        val labels: @Composable () -> Unit = {
                                 Text(song.title, style = MiuixTheme.textStyles.body2, color = Color.White,
                                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(song.artist, style = MiuixTheme.textStyles.footnote2, color = Color.White.copy(alpha = .9f),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                        }
+                        if (stacked) {
+                            Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.SpaceEvenly,
+                                horizontalAlignment = Alignment.CenterHorizontally) { album(); labels() }
+                        } else Row(Modifier.fillMaxSize().padding(horizontal = albumInset),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            album()
+                            Column(Modifier.weight(1f)) { labels() }
                         }
                     }
                 }
@@ -926,7 +958,7 @@ private fun recentActivity(history: List<Story>, limit: Int): List<Story> {
 @Composable
 internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
     val stories = remember(ui.historyItems) { recentActivity(vm.historyStories(), limit = 20) }
-    ReaderBottomSheet(
+    ReaderBottomSheet(scrollBody = stories.isNotEmpty(),
         show = true,
         title = "Hoạt động gần đây",
         onDismissRequest = vm::closeSheet,
@@ -940,7 +972,7 @@ internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         } else {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+            Column(Modifier.fillMaxWidth().then(com.novel.book.app.presentation.LocalSheetScroll.current ?: Modifier.verticalScroll(rememberScrollState())).padding(bottom = 8.dp)) {
                 HomeActivityList(
                     stories = stories,
                     ui = ui,

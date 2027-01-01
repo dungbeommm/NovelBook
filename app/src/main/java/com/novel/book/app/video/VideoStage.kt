@@ -260,7 +260,7 @@ internal fun VideoStage(
             dismiss = { episodes = false }) { index ->
             if (index != state.index) vm.play(index)
         }
-        if (!preview && settings && state.error == null) ReaderBottomSheet(show = true, onDismissRequest = { settings = false }, title = "Tùy chọn phát") {
+        if (!preview && settings && state.error == null) ReaderBottomSheet(scrollBody = true, show = true, onDismissRequest = { settings = false }, title = "Tùy chọn phát") {
             PlayerSheetColumn {
                 PlayerSheetCard {
                     if (state.streams.size > 1) ReaderDropdownPreference("Luồng phát", state.streams, state.stream, vm::stream)

@@ -25,7 +25,9 @@ internal fun MusicLyricSession(music: LocalMusic) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val requested = song != null && (music.expanded || music.miniLyrics && music.hasMusicSession)
     // A single document survives opening and collapsing the player.
-    LaunchedEffect(song, music.lyricsFolder, music.lyricRevision, music.preferFolder, music.preferTtml) {
+    val auto = music.optionEnabled("autoReading", true) && music.showReadings
+    val reading = JapaneseReadingStyle.entries[music.option("reading")]
+    LaunchedEffect(song, music.lyricsFolder, music.lyricRevision, music.lyricOrder, auto, reading) {
         music.lyricState = LyricsUiState.Loading
         music.fallbackLyrics = emptyList()
         if (song == null) return@LaunchedEffect
@@ -36,7 +38,15 @@ internal fun MusicLyricSession(music: LocalMusic) {
                 val parsed = musicDocument(raw, song.duration)
                 val lines = if (parsed is LyricsUiState.Unavailable && !raw.trimStart().startsWith("<"))
                     parseMusicLyrics(raw) else emptyList()
-                parsed to lines
+                val annotated = if (auto && parsed is LyricsUiState.Available) {
+                    try {
+                        parsed.copy(document = music.readings.annotate(parsed.document, japaneseStyle = reading))
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        parsed
+                    }
+                } else parsed
+                annotated to lines
             }
             music.fallbackLyrics = fallback
             music.lyricState = if (state is LyricsUiState.Available) state.copy(mediaId = song.id) else state

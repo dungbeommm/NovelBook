@@ -1,4 +1,4 @@
-// Adapted from Inefy-03/Melox, LyricsParser.kt @ 7bb07d1 (GPL-3.0). See third_party/melox.
+// Adapted from Melox LyricsParser.kt @ d19d5a1 (GPL-3.0). See third_party/melox.
 package com.novel.book.app.presentation.melox
 
 import java.io.StringReader
@@ -17,6 +17,7 @@ internal object LyricsParser {
         val text: String,
         val hasTrailingSpace: Boolean,
         val ruby: List<LyricRuby> = emptyList(),
+        val parentEndMs: Long? = null,
     )
 
     private data class RawLine(
@@ -40,8 +41,6 @@ internal object LyricsParser {
         val tickRate: Double,
     )
 
-    private val voicePrefix = Regex("""(?i)^\s*(v[12])[:：]\s*""")
-    private val horizontalSpaces = Regex("""[ \t\u00a0]{2,}""")
     private val lrcTimestamp = Regex(
         """\[(\d{1,3}):([0-5]?\d)(?:[.:](\d{1,6}))?]""",
     )
@@ -55,6 +54,8 @@ internal object LyricsParser {
         """(?:${lrcTimestamp.pattern}|${enhancedWordTimestamp.pattern})""",
     )
     private val lrcMetadata = Regex("""^\s*\[[^\d\]]+:[^\]]*]\s*$""")
+    private val voicePrefix = Regex("""(?i)^\s*(v[12])[:：]\s*""")
+    private val horizontalSpaces = Regex("""[ \t\u00a0]{2,}""")
     private val timestampValue = Regex(
         """^(\d{1,3}):([0-5]?\d)(?:[.:](\d{1,6}))?$""",
     )
@@ -72,6 +73,9 @@ internal object LyricsParser {
             .removePrefix("\uFEFF")
             .trim()
         if (bounded.isEmpty()) return null
+        if ('(' in bounded || '<' in bounded) {
+            KaraokeLyricsParser.parse(bounded, source, MAX_LYRIC_LINES)?.let { return it }
+        }
         val looksLikeTtml = preferredFormat == LyricsFormat.TTML ||
             bounded.startsWith("<?xml", ignoreCase = true) ||
             Regex("""(?is)<(?:\w+:)?tt(?:\s|>)""").containsMatchIn(bounded)
@@ -154,7 +158,6 @@ internal object LyricsParser {
                     if (lastLeadingIsDelayedWordStart) 1 else leadingTimestampCount,
                 )
                 val original = line.substring(lineTimestamps.last().range.last + 1)
-                // Only strip a voice marker at the start of a timestamped payload.
                 val role = voicePrefix.find(original)
                 val payload = original.drop(role?.value?.length ?: 0).replace(horizontalSpaces, " ")
                 if (payload.isBlank()) {
@@ -207,20 +210,18 @@ internal object LyricsParser {
             }
         if (entries.isEmpty()) return null
 
-        val groups = entries
-            .sortedBy(RawLine::startTimeMs)
-            .groupBy { it.startTimeMs to it.agent }
-            .map { (_, sameTimeLines) ->
-                val primary = sameTimeLines.first()
-                val primaryText = primary.text.orEmpty().normalizedCaption()
-                val auxiliaryTexts = buildList {
-                    sameTimeLines.forEachIndexed { index, entry ->
-                        if (index > 0) entry.text?.let(::add)
-                        entry.translation?.lineSequence()?.forEach(::add)
-                    }
-                }.distinct().filter { it.normalizedCaption() != primaryText }
-                primary to auxiliaryTexts
-            }
+        val byTime = entries.sortedBy(RawLine::startTimeMs).groupBy { it.startTimeMs to it.agent }
+        val groups = byTime.map { (_, sameTimeLines) ->
+            val primary = sameTimeLines.first()
+            val primaryText = primary.text.orEmpty().normalizedCaption()
+            val auxiliaryTexts = buildList {
+                sameTimeLines.forEachIndexed { index, entry ->
+                    if (index > 0) entry.text?.let(::add)
+                    entry.translation?.lineSequence()?.forEach(::add)
+                }
+            }.distinct().filter { it.normalizedCaption() != primaryText }
+            primary to auxiliaryTexts
+        }
         // Confirm Japanese readings elsewhere before classifying kanji-only titles and credits.
         val hasJapaneseContext = groups.any { (primary, auxiliaries) ->
             auxiliaries.any { isJapaneseRomanization(primary.text.orEmpty(), it) }
@@ -235,7 +236,16 @@ internal object LyricsParser {
             }
             confirmed >= 2 && confirmed * 2 > captions.size
         }.toSet()
-        val grouped = groups.map { (primary, auxiliaries) ->
+        val grouped = groups.mapIndexed { groupIndex, (primary, auxiliaries) ->
+            val timedCaptions = byTime.getValue(primary.startTimeMs to primary.agent).drop(1)
+                .filter { it.words.isNotEmpty() }.associateBy { it.text }
+            fun captionWords(text: String): List<LyricWord> {
+                val entry = timedCaptions[text] ?: return emptyList()
+                val last = entry.words.last().startTimeMs
+                val end = entry.explicitEndTimeMs ?: groups.getOrNull(groupIndex + 1)?.first?.startTimeMs
+                    ?: durationMs.takeIf { it > last } ?: (last + DEFAULT_WORD_DURATION_MS)
+                return buildTimedWords(entry.words, end)
+            }
             val roles = auxiliaries.mapIndexed { column, auxiliary ->
                 isJyutpingCaption(primary.text.orEmpty(), auxiliary) ||
                     isJapaneseRomanization(primary.text.orEmpty(), auxiliary, hasJapaneseContext,
@@ -246,11 +256,11 @@ internal object LyricsParser {
             primary.copy(
                 translation = translations.joinToString("\n").takeIf(String::isNotBlank),
                 translations = translations.map { caption ->
-                    LyricAuxiliaryText(caption, language = inferLrcCaptionLanguage(caption))
+                    LyricAuxiliaryText(caption, language = inferLrcCaptionLanguage(caption), words = captionWords(caption))
                 },
                 romanizations = romanizations.map {
                     val tag = if (isJyutpingCaption(primary.text.orEmpty(), it)) "yue-Latn" else "ja-Latn"
-                    LyricAuxiliaryText(it, language = tag)
+                    LyricAuxiliaryText(it, language = tag, words = captionWords(it))
                 },
             )
         }
@@ -419,6 +429,7 @@ internal object LyricsParser {
         endTimeMs: Long? = null,
         trailingSpaceOutside: Boolean = false,
         ruby: List<LyricRuby> = emptyList(),
+        parentEndMs: Long? = null,
     ) {
         if (rawText.firstOrNull()?.isWhitespace() == true && isNotEmpty()) {
             this[lastIndex] = last().copy(hasTrailingSpace = true)
@@ -433,6 +444,7 @@ internal object LyricsParser {
                 hasTrailingSpace = rawText.lastOrNull()?.isWhitespace() == true ||
                     trailingSpaceOutside,
                 ruby = ruby,
+                parentEndMs = parentEndMs,
             ),
         )
     }
@@ -485,7 +497,20 @@ internal object LyricsParser {
                     if (!containsKey("musicName")) put("musicName", mutableListOf(title))
                 }
         }
-        return buildDocument(entries, LyricsFormat.TTML, source, durationMs)?.copy(
+        // A wrapper repeating the paragraph times carries no sub-line information.
+        val wordMode = root.attributeValue("timing").equals("Word", ignoreCase = true)
+        val mixedTiming = entries.any { it.words.size != 1 }
+        val lines = entries.map { line ->
+            val word = line.words.singleOrNull() ?: return@map line
+            val wrapper = word.startTimeMs == line.startTimeMs &&
+                (word.explicitEndTimeMs == null || word.explicitEndTimeMs == line.explicitEndTimeMs) &&
+                word.ruby.isEmpty() && line.romanizations.none { it.words.isNotEmpty() }
+            // A single sung token in a mixed document can legitimately fill its entire line.
+            val singleToken = word.text.length == 1 ||
+                word.text.all { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' || it == '-' }
+            if (wrapper && !wordMode && !(mixedTiming && singleToken)) line.copy(hasWordTiming = false) else line
+        }
+        return buildDocument(lines, LyricsFormat.TTML, source, durationMs)?.copy(
             metadata = metadata,
             agents = head?.descendants("agent").orEmpty().mapNotNull { agent ->
                 val id = agent.attributeValue("id") ?: return@mapNotNull null
@@ -526,7 +551,7 @@ internal object LyricsParser {
                     ?: words.mapNotNull { it.explicitEndTimeMs }.maxOrNull() ?: end
             val translations = content.auxiliarySpans("x-translation")
                 .map { it.auxiliaryText(timingContext, lineStart, lineEnd) }.toMutableList()
-            val romanizations = content.auxiliarySpans("x-roman")
+            val romanizations = content.auxiliarySpans(*ROMAN_ROLES)
                 .map { it.auxiliaryText(timingContext, lineStart, lineEnd) }.toMutableList()
             tracks.forEach { track ->
                 val trackContent = if (backgroundIndex == null) track.content else
@@ -575,7 +600,7 @@ internal object LyricsParser {
     ): LyricAuxiliaryText = LyricAuxiliaryText(
         text = visibleTtmlText().trim(),
         language = language(),
-        words = buildTtmlWords(timedWords(context, start, end), end ?: start + DEFAULT_LINE_DURATION_MS),
+        words = buildTimedWords(timedWords(context, start, end), end ?: start + DEFAULT_LINE_DURATION_MS),
     )
 
     private fun Element.timedWords(
@@ -592,7 +617,8 @@ internal object LyricsParser {
             if (node is Element) {
                 if (node.attributeValue("role") in AUXILIARY_ROLES) return
                 val wordStart = node.time("begin", context) ?: inheritedStart
-                val wordEnd = node.endTime(wordStart, context) ?: inheritedEnd
+                val explicitEnd = node.endTime(wordStart, context)
+                val wordEnd = explicitEnd ?: inheritedEnd
                 if (node.attributeValue("ruby") == "container") {
                     val annotations = node.descendants("span")
                         .filter { it.attributeValue("ruby") == "text" }.map { annotation ->
@@ -605,7 +631,7 @@ internal object LyricsParser {
                         annotations.maxOfOrNull { it.endTimeMs } ?: wordEnd,
                         ruby = annotations)
                 } else if (node.localTag() == "span" && !hasTiming(node)) {
-                    words.appendWord(node.visibleTtmlText(), wordStart, wordEnd)
+                    words.appendWord(node.visibleTtmlText(), wordStart, explicitEnd, parentEndMs = inheritedEnd)
                 } else {
                     node.childNodesList().forEach { visit(it, wordStart, wordEnd) }
                 }
@@ -615,7 +641,7 @@ internal object LyricsParser {
                     if (text.isNotEmpty() && words.isNotEmpty()) {
                         words[words.lastIndex] = words.last().copy(hasTrailingSpace = true)
                     }
-                } else words.appendWord(text, inheritedStart, inheritedEnd)
+                } else words.appendWord(text, inheritedStart, parentEndMs = inheritedEnd)
             }
         }
         childNodesList().forEach { visit(it, start, end) }
@@ -659,11 +685,11 @@ internal object LyricsParser {
         visit(this@backgroundSpans)
     }
 
-    private fun Element.auxiliarySpans(role: String): List<Element> = buildList {
+    private fun Element.auxiliarySpans(vararg roles: String): List<Element> = buildList {
         fun visit(element: Element) {
             element.childElements().forEach { child ->
                 val childRole = child.attributeValue("role")
-                if (childRole == role) add(child)
+                if (childRole in roles) add(child)
                 else if (childRole !in AUXILIARY_ROLES) visit(child)
             }
         }
@@ -686,11 +712,12 @@ internal object LyricsParser {
         return text.replace(Regex("""\s+"""), " ")
     }
 
-    private fun buildTtmlWords(words: List<RawWord>, lineEnd: Long): List<LyricWord> =
+    private fun buildTimedWords(words: List<RawWord>, lineEnd: Long): List<LyricWord> =
         words.mapIndexed { index, word ->
             val nextStart = words.getOrNull(index + 1)?.startTimeMs?.takeIf { it > word.startTimeMs }
-            val end = word.explicitEndTimeMs?.takeIf { it > word.startTimeMs }
-                ?: nextStart ?: lineEnd.takeIf { it > word.startTimeMs }
+            // An instantaneous separator must not hold the reveal cursor until the line ends.
+            val end = word.explicitEndTimeMs?.takeIf { it >= word.startTimeMs }
+                ?: listOfNotNull(nextStart, word.parentEndMs, lineEnd).filter { it > word.startTimeMs }.minOrNull()
                 ?: (word.startTimeMs + DEFAULT_WORD_DURATION_MS)
             LyricWord(word.startTimeMs, end, word.text, word.hasTrailingSpace, word.ruby)
         }
@@ -724,7 +751,7 @@ internal object LyricsParser {
             val endTimeMs = if (format == LyricsFormat.TTML) unclampedEnd else
                 unclampedEnd.coerceAtMost(nextStartTimeMs ?: Long.MAX_VALUE)
             val words = if (format == LyricsFormat.TTML) {
-                buildTtmlWords(rawLine.words, endTimeMs)
+                buildTimedWords(rawLine.words, endTimeMs)
             } else {
                 rawLine.words.mapIndexed { wordIndex, word ->
                     val nextWordStart = rawLine.words.getOrNull(wordIndex + 1)?.startTimeMs
@@ -878,16 +905,17 @@ internal object LyricsParser {
     private fun String.normalizeVisibleText(): String = replace(Regex("""\s+"""), " ").trim()
 
     private fun DocumentBuilderFactory.setFeatureSafely(name: String, value: Boolean) {
-        runCatching { setFeature(name, value) }.getOrNull()
+        runCatching { setFeature(name, value) }
     }
 
     private fun DocumentBuilderFactory.setAttributeSafely(name: String, value: String) {
-        runCatching { setAttribute(name, value) }.getOrNull()
+        runCatching { setAttribute(name, value) }
     }
 
     private val ttmlNumber = Regex("""\d+(?:\.\d+)?""")
     private val ttmlOffset = Regex("""^(\d+(?:\.\d+)?)(ms|s|m|h|f|t)$""")
-    private val AUXILIARY_ROLES = setOf("x-translation", "x-roman", "x-bg")
+    private val ROMAN_ROLES = arrayOf("x-roman", "x-romanization", "x-transliteration", "x-romanisation")
+    private val AUXILIARY_ROLES = setOf("x-translation", "x-bg", *ROMAN_ROLES)
     private const val JAPANESE_ROMAN_LETTERS = "abcdefghijklmnopqrstuvwxyzāīūēōâîûêô"
     private val LATIN_LITERAL_TOKEN = Regex("""[A-Za-z][A-Za-z0-9]*(?:[.'-][A-Za-z0-9]+)*""")
     private val JAPANESE_ROMAN_TOKEN = Regex("""'?[a-zāīūēōâîûêô]+""")
@@ -928,8 +956,3 @@ internal object LyricsParser {
     private const val DEFAULT_FRAME_RATE = 30.0
     private const val DEFAULT_TICK_RATE = 1.0
 }
-
-private val jyutpingCaption = Regex("[a-zA-Z]+[1-6](?:\\s++[a-zA-Z]+[1-6])*+")
-
-internal fun isJyutpingCaption(text: String, caption: String): Boolean =
-    jyutpingCaption.matches(caption.trim()) && text.count { it in '㐀'..'鿿' } == caption.trim().count { it in '1'..'6' }

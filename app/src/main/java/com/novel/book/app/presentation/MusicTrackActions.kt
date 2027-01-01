@@ -1,10 +1,16 @@
 package com.novel.book.app.presentation
 
 import android.media.MediaMetadataRetriever
-import com.novel.book.app.model.PlayerBackdropStyle
-import com.novel.book.app.model.DynamicFlowColorMode
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import android.os.Build
+import android.content.Intent
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,93 +27,116 @@ import top.yukonga.miuix.kmp.basic.Icon
 @Composable
 internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, String) -> Unit) {
     val context = LocalContext.current
-    val rows = music.actionRows
-    var info by remember(song.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var page by remember(song.id) { mutableStateOf("") }
+    var queue by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
     fun close() {
         music.actionSong = null
-        music.actionRows = emptyList()
     }
-    PlayerBottomSheet(if (info) "Thông tin bài hát" else "Tùy chọn", {
-        if (info) info = false else close()
-    }) {
-        key(info) {
+    fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    val uri = song.id.toUri()
+    val deletion = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        if (it.resultCode == android.app.Activity.RESULT_OK) {
+            music.fileDeleted(song)
+            close()
+        }
+    }
+    val edit = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { music.refresh() }
+    fun delete() {
+        if (Build.VERSION.SDK_INT >= 30 && uri.authority == MediaStore.AUTHORITY) {
+            runCatching {
+                val request = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
+                deletion.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            }.onFailure { message("Không thể yêu cầu xóa tệp này") }
+        } else scope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (android.provider.DocumentsContract.isDocumentUri(context, uri))
+                        android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
+                    else context.contentResolver.delete(uri, null, null) > 0
+                }.getOrDefault(false)
+            }
+            if (removed) { music.fileDeleted(song); close() }
+            else message("Không xóa được tệp. Hãy kiểm tra quyền ghi của nguồn nhạc.")
+        }
+    }
+    PlayerBottomSheet(page.takeIf { it.isNotEmpty() }, { if (page.isEmpty()) close() else page = "" }) {
+        key(page) {
             PlayerSheetColumn {
                 PlayerSheetCard {
-                    ReaderBasicComponent(title = song.title, summary = song.artist,
-                        startAction = { AlbumArt(song, Modifier.padding(end = 12.dp).size(54.dp)) },
-                        endActions = { MusicQualityBadge(song) })
-                }
-                if (info) {
-                    MusicFileDetails(song)
-                    ReaderTextButton("Quay lại", { info = false }, Modifier.fillMaxWidth())
-                } else {
-                    PlayerSheetCard {
-                        if (!music.expanded) TrackAction("Phát ngay", ReaderIcons.MusicPlay) {
-                            close()
-                            music.play(song, rows)
+                    ReaderBasicComponent(startAction = { AlbumArt(song, Modifier.padding(end = 12.dp).size(56.dp), 8.dp) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(song.title, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            MusicQualityBadge(song)
                         }
-                        if (song.id != music.current?.id) TrackAction("Phát tiếp theo", ReaderIcons.MusicNext) {
-                            close()
-                            music.enqueue(song, true)
-                        }
-                        if (music.queue.none { it.id == song.id }) TrackAction("Thêm vào hàng đợi", ReaderIcons.Add) {
-                            close()
-                            music.enqueue(song, false)
-                        }
-                        TrackAction("Album", ReaderIcons.Music1, song.album) { close(); browse(1, song.album) }
-                        TrackAction("Nghệ sĩ", ReaderIcons.Audio, song.artist) { close(); browse(2, song.artist) }
-                        TrackAction("Thư mục", ReaderIcons.Folder, song.folder) { close(); browse(3, song.folder) }
+                        Text("${song.artist} · ${song.album}", style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body2,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    PlayerSheetCard {
-                        if (music.expanded) {
-                            val look = music.appearance
-                            val immersive = look.cover == MusicCover.IMMERSIVE
-                            ReaderDropdownPreference(title = "Kiểu bìa", items = MusicCover.entries.map { it.label },
-                                selectedIndex = look.cover.ordinal,
-                                onSelectedIndexChange = { music.updateAppearance(look.copy(cover = MusicCover.entries[it])) })
-                            if (look.cover != MusicCover.CIRCLE) SwitchPreference(title = "Cho phép bìa chữ nhật",
-                                checked = if (immersive) look.immersiveRectangular else look.rectangular,
-                                onCheckedChange = { music.updateAppearance(if (immersive) look.copy(immersiveRectangular = it)
-                                    else look.copy(rectangular = it)) })
-                            if (!immersive) {
-                                val styles = PlayerBackdropStyle.entries
-                                ReaderDropdownPreference(title = "Kiểu nền", items = styles.map { it.label },
-                                    selectedIndex = music.musicBackdropStyle.ordinal,
-                                    onSelectedIndexChange = { music.changeBackdrop(styles[it]) })
-                            }
-                            if (immersive || music.musicBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
-                                val modes = DynamicFlowColorMode.entries
-                                ReaderDropdownPreference(title = if (immersive) "Màu nền Immersive" else "Màu nền động",
-                                    items = modes.map { it.label }, selectedIndex = look.colorMode.ordinal,
-                                    onSelectedIndexChange = { music.updateAppearance(if (immersive) look.copy(immersive = modes[it])
-                                        else look.copy(flow = modes[it])) })
-                            }
-                            if (!immersive) SwitchPreference(title = "Lật bìa khi đổi bài", checked = look.flip,
-                                onCheckedChange = { music.updateAppearance(look.copy(flip = it)) })
-                        }
-                        if (music.expanded) TrackAction("Lời bài hát", ReaderIcons.EditSubtitle) {
+                }
+                when (page) {
+                    "Thông tin bài hát" -> MusicFileDetails(song)
+                    "Danh sách phát" -> PlayerSheetCard {
+                        var name by remember { mutableStateOf("") }
+                        fun add(title: String) {
+                            music.addToPlaylist(title, song)
+                            message("Đã thêm vào $title")
                             close()
-                            music.pane = "Lời bài hát"
+                        }
+                        ReaderThemedTextField(value = name, onValueChange = { name = it.replace("\n", " ").take(64) },
+                            label = "Tên danh sách mới", modifier = Modifier.fillMaxWidth().padding(12.dp))
+                        ReaderTextButton("Tạo và thêm", { if (name.isNotBlank()) add(name.trim()) }, Modifier.fillMaxWidth())
+                        music.playlistNames.forEach { title -> TrackAction(title, ReaderIcons.Playlist) { add(title) } }
+                    }
+                    else -> PlayerSheetCard {
+                        ReaderAnchoredPopup(queue, { queue = false }, 200.dp, anchor = {
+                            TrackAction("Thêm vào hàng đợi", ReaderIcons.AddCircle) { queue = true }
+                        }) {
+                            TrackAction("Phát tiếp theo", ReaderIcons.MusicNext) { queue = false; music.enqueue(song, true); close() }
+                            TrackAction("Thêm vào cuối", ReaderIcons.Add) { queue = false; music.enqueue(song, false); close() }
+                        }
+                        TrackAction("Thêm vào danh sách phát", ReaderIcons.CopyEditPoint) { page = "Danh sách phát" }
+                        TrackAction("Album: ${song.album}", ReaderIcons.Album) { close(); browse(1, song.album) }
+                        TrackAction("Nghệ sĩ: ${song.artist}", ReaderIcons.ContactsFill) { close(); browse(2, song.artist) }
+                        TrackAction("Thư mục: ${song.folder}", ReaderIcons.Folder) { close(); browse(3, song.folder) }
+                        TrackAction("Chỉnh sửa siêu dữ liệu", ReaderIcons.Edit) {
+                            val intent = Intent(Intent.ACTION_EDIT).setDataAndType(uri, song.mime.ifBlank { "audio/*" })
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                            runCatching { edit.launch(Intent.createChooser(intent, "Chọn trình chỉnh sửa")) }
+                                .onFailure { message("Không có trình chỉnh sửa tương thích") }
                         }
                         TrackAction("Chia sẻ", ReaderIcons.Share) { close(); shareMusic(context, music, song) }
-                        TrackAction("Thông tin bài hát", ReaderIcons.Info) { info = true }
+                        TrackAction("Thông tin bài hát", ReaderIcons.Info) { page = "Thông tin bài hát" }
+                        TrackAction("Ẩn bài hát", ReaderIcons.Hide) { music.hideSong(song); close(); message("Có thể hiện lại trong menu sắp xếp") }
+                        TrackAction("Xóa bài hát", ReaderIcons.Delete) { confirm = true }
                     }
                 }
+                if (page.isNotEmpty()) ReaderTextButton("Quay lại", { page = "" }, Modifier.fillMaxWidth())
             }
+        }
+    }
+    if (confirm) ReaderDialog(true, "Xóa tệp nhạc?", { confirm = false },
+        summary = "Tệp “${song.filename}” sẽ bị xóa khỏi thiết bị.") {
+        Row {
+            ReaderTextButton("Hủy", { confirm = false }, Modifier.weight(1f))
+            ReaderTextButton("Xóa", { confirm = false; delete() }, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun TrackAction(title: String, icon: ImageVector, detail: String? = null, action: () -> Unit) {
-    ReaderBasicComponent(title = title, summary = detail, onClick = action,
-        startAction = { Icon(icon, null, Modifier.padding(end = 14.dp).size(23.dp)) })
+private fun TrackAction(title: String, icon: ImageVector, action: () -> Unit) {
+    ReaderBasicComponent(onClick = action,
+        startAction = { Icon(icon, null, Modifier.padding(end = 14.dp).size(24.dp)) }) {
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.headline1)
+    }
 }
 
 @Composable
-private fun MusicFileDetails(song: Song) {
+private fun musicMetadata(song: Song): Map<String, String> {
     val context = LocalContext.current
-    val metadata by produceState(emptyMap<String, String>(), song) {
+    val metadata by key(song.id) { produceState(emptyMap<String, String>(), song) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val input = MediaMetadataRetriever()
@@ -128,6 +157,40 @@ private fun MusicFileDetails(song: Song) {
             }.getOrDefault(emptyMap())
         }
     }
+    }
+    return metadata
+}
+
+@Composable
+internal fun MusicProgressLabel(music: LocalMusic, song: Song, modifier: Modifier) {
+    val context = LocalContext.current.applicationContext
+    val mode = music.option("info", 1)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (!music.expanded || mode == 0) return@Box
+        if (mode == 2) {
+            MusicQualityBadge(song)
+            return@Box
+        }
+        val label = when (mode) {
+            1 -> {
+                val flow = remember(context) { com.novel.book.app.presentation.melox.playbackDevices(context) }
+                val device by flow.collectAsState(null)
+                device?.let { it.name ?: it.kind.fallback }
+            }
+            3 -> song.filename.substringAfterLast('.', song.mime.substringAfter('/')).uppercase()
+            4 -> musicMetadata(song)["Tốc độ bit"]
+            else -> musicMetadata(song)["Tần số lấy mẫu"]
+        }
+        if (!label.isNullOrBlank()) top.yukonga.miuix.kmp.basic.Text(label, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.footnote2)
+    }
+}
+
+@Composable
+private fun MusicFileDetails(song: Song) {
+    val context = LocalContext.current
+    val metadata = musicMetadata(song)
     PlayerSheetCard {
         ReaderBasicComponent(title = "Album", summary = song.album)
         ReaderBasicComponent(title = "Thời lượng", summary = musicTime(song.duration))

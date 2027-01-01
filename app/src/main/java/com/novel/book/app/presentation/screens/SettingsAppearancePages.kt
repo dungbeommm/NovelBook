@@ -71,6 +71,16 @@ import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.PlaybackOptionsPreferences
+import com.novel.book.app.presentation.components.ReadingDisplayPreferences
+import com.novel.book.app.presentation.MusicCover
+import com.novel.book.app.presentation.melox.ImmersiveFeather
+import com.novel.book.app.presentation.AlbumArt
+import com.novel.book.app.model.PlayerBackdropStyle
+import com.novel.book.app.model.DynamicFlowColorMode
+import androidx.compose.foundation.clickable
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderTabPager
 import com.novel.book.app.presentation.components.rememberReaderTabSelection
@@ -101,9 +111,7 @@ import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
 import com.novel.book.app.presentation.components.PreciseSliderPreference
-import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -559,6 +567,13 @@ internal fun SettingsAppearanceLayoutPage(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        item("playback_pages") {
+            SettingsPreferenceGroup {
+                ArrowPreference(title = "Giao diện phát nhạc", onClick = { onNavigate(SettingsRoute.APPEARANCE_MUSIC) })
+                ArrowPreference(title = "Danh sách bài hát", onClick = { onNavigate(SettingsRoute.APPEARANCE_SONGS) })
+                ArrowPreference(title = "Giao diện phát Audio", onClick = { onNavigate(SettingsRoute.APPEARANCE_AUDIO) })
+            }
+        }
         item("layout_custom") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Tuỳ biến giao diện")
@@ -843,4 +858,91 @@ private fun ThemeModePreview(
             textAlign = TextAlign.Center,
         )
     }
+}
+
+@Composable
+internal fun PlaybackAppearancePage(vm: PlayerViewModel, ui: UiState, route: String, navigateTo: (String) -> Unit) {
+    val music = vm.music
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(
+        start = SettingsOuterPadding, end = SettingsOuterPadding, top = LocalSettingsHeaderInset.current + 4.dp,
+        bottom = 28.dp + LocalBottomBarInset.current), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        when (route) {
+            SettingsRoute.APPEARANCE_AUDIO -> {
+                item { PlaybackOptionsPreferences(vm, ui) }
+                item { ReadingDisplayPreferences(vm, ui) }
+            }
+            SettingsRoute.APPEARANCE_SONGS -> item { SettingsPreferenceGroup {
+                MusicSwitch(music, "covers", "Hiện ảnh bìa trong danh sách", true)
+                if (music.optionEnabled("covers", true)) MusicSwitch(music, "rect", "Cho phép ảnh bìa chữ nhật")
+            } }
+            SettingsRoute.APPEARANCE_MUSIC -> item { SettingsPreferenceGroup {
+                ArrowPreference(title = "Kiểu trang phát", summary = music.appearance.cover.label,
+                    onClick = { navigateTo(SettingsRoute.APPEARANCE_COVER) })
+                MusicSwitch(music, "progress", "Thanh tiến trình của trình phát thu nhỏ")
+                ReaderDropdownPreference(title = "Phổ âm thanh", items = listOf("Tắt", "Cột", "Sóng"),
+                    selectedIndex = music.option("spectrum"), onSelectedIndexChange = { music.setOption("spectrum", it) })
+                ReaderDropdownPreference(title = "Thông tin dưới thanh tiến trình",
+                    items = listOf("Tắt", "Thiết bị phát", "Chất lượng", "Định dạng", "Bitrate", "Tần số lấy mẫu"),
+                    selectedIndex = music.option("info", 1), onSelectedIndexChange = { music.setOption("info", it) })
+                MusicSwitch(music, "awake", "Giữ màn hình sáng khi mở trình phát nhạc")
+            } }
+            SettingsRoute.APPEARANCE_COVER -> item { SettingsPreferenceGroup {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    MusicCover.entries.forEach { cover ->
+                        val song = music.current ?: music.songs.firstOrNull()
+                        val radius = if (cover == MusicCover.CIRCLE) 100.dp else 10.dp
+                        val selected = music.appearance.cover == cover
+                        val immersive = cover == MusicCover.IMMERSIVE
+                        val cs = MiuixTheme.colorScheme
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .clickable { music.updateAppearance(music.appearance.copy(cover = cover)) }
+                            .padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(.8f).clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) cs.secondaryContainer else cs.surface),
+                                contentAlignment = Alignment.Center) {
+                                val size = if (immersive) Modifier.fillMaxSize().then(
+                                    ImmersiveFeather(0f, 0f, .14f, .14f).previewMask(1f))
+                                    else Modifier.fillMaxWidth(.74f).aspectRatio(1f)
+                                if (song != null) AlbumArt(song, size, radius)
+                                else Box(size.clip(RoundedCornerShape(radius)).background(cs.primary.copy(alpha = .12f)),
+                                    contentAlignment = Alignment.Center) { Icon(ReaderIcons.Music1, cover.label) }
+                            }
+                            Text(cover.label, color = if (selected) cs.primary else cs.onSurface,
+                                style = MiuixTheme.textStyles.footnote2)
+                        }
+                    }
+                }
+        val look = music.appearance
+        val immersive = look.cover == MusicCover.IMMERSIVE
+        ReaderDropdownPreference(title = "Kiểu bìa", items = MusicCover.entries.map { it.label },
+            selectedIndex = look.cover.ordinal,
+            onSelectedIndexChange = { music.updateAppearance(look.copy(cover = MusicCover.entries[it])) })
+        if (look.cover != MusicCover.CIRCLE) SwitchPreference(title = "Cho phép bìa chữ nhật",
+            checked = if (immersive) look.immersiveRectangular else look.rectangular,
+            onCheckedChange = { music.updateAppearance(if (immersive) look.copy(immersiveRectangular = it)
+                else look.copy(rectangular = it)) })
+        if (!immersive) {
+            val styles = PlayerBackdropStyle.entries
+            ReaderDropdownPreference(title = "Kiểu nền", items = styles.map { it.label },
+                selectedIndex = music.musicBackdropStyle.ordinal,
+                onSelectedIndexChange = { music.changeBackdrop(styles[it]) })
+        }
+        if (immersive || music.musicBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
+            val modes = DynamicFlowColorMode.entries
+            ReaderDropdownPreference(title = if (immersive) "Màu nền Immersive" else "Màu nền động",
+                items = modes.map { it.label }, selectedIndex = look.colorMode.ordinal,
+                onSelectedIndexChange = { music.updateAppearance(if (immersive) look.copy(immersive = modes[it])
+                    else look.copy(flow = modes[it])) })
+        }
+        if (!immersive) SwitchPreference(title = "Lật bìa khi đổi bài", checked = look.flip,
+            onCheckedChange = { music.updateAppearance(look.copy(flip = it)) })
+            } }
+        }
+    }
+}
+
+@Composable
+private fun MusicSwitch(music: com.novel.book.app.presentation.LocalMusic, key: String, title: String, default: Boolean = false) {
+    SwitchPreference(title = title, checked = music.optionEnabled(key, default),
+        onCheckedChange = { music.setOption(key, if (it) 1 else 0) })
 }

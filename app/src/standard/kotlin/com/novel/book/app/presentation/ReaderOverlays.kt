@@ -201,6 +201,7 @@ internal fun ReaderBottomSheet(
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     modifier: Modifier = Modifier,
     enableNestedScroll: Boolean = true,
+    scrollBody: Boolean = false,
     endAction: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -210,8 +211,9 @@ internal fun ReaderBottomSheet(
     val safeContent: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets)) { content() }
     }
-    if (useMiuixGlass()) {
+    if (useMiuixGlass() && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()) {
         GlassReaderBottomSheet(
+            scrollBody = scrollBody,
             show = show,
             onDismissRequest = onDismissRequest,
             title = title,

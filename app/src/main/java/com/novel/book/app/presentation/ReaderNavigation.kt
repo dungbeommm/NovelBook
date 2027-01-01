@@ -361,6 +361,7 @@ internal fun ReaderNavigation(
                             MusicTrackActions(vm.music, selected) { category, group ->
                                 vm.music.expanded = false
                                 vm.music.query = ""
+                                vm.music.playlistFilter = null
                                 vm.music.category = category
                                 vm.music.group = group
                                 vm.setTab(Tab.MUSIC)

@@ -1,4 +1,4 @@
-// Adapted from Inefy-03/Melox, Lyrics.kt @ 7bb07d1 (GPL-3.0). See third_party/melox.
+// Adapted from Melox Lyrics.kt @ d19d5a1 (GPL-3.0). See third_party/melox.
 package com.novel.book.app.presentation.melox
 
 import java.util.Locale
@@ -6,6 +6,10 @@ import java.util.Locale
 enum class LyricsFormat {
     LRC,
     TTML,
+    YRC,
+    KRC,
+    QRC,
+    LYS,
 }
 
 enum class LyricsSource {
@@ -79,6 +83,15 @@ data class LyricLine(
         get() = romanizations.map { it.text }.filter(String::isNotBlank).distinct()
             .joinToString("\n").takeIf(String::isNotEmpty)
 
+    fun timedTranslations(text: String?): List<LyricAuxiliaryText> {
+        if (text == null || translations.none { it.words.isNotEmpty() }) return emptyList()
+        val selected = text.lines().map { row ->
+            translations.firstOrNull { it.text.trim() == row && it.words.isNotEmpty() }
+                ?.copy(text = row) ?: LyricAuxiliaryText(row)
+        }
+        return selected.takeIf { rows -> rows.any { it.words.isNotEmpty() } }.orEmpty()
+    }
+
     /** Select captions for presentation without changing the parsed auxiliary tracks. */
     fun translationFor(preference: LyricsTranslationLanguage, appLanguageTag: String): String? {
         val captions = translations.mapNotNull { caption ->
@@ -149,7 +162,7 @@ data class LyricLine(
 
     fun revealProgress(positionMs: Long, forceWordByWord: Boolean): Float {
         if (positionMs < startTimeMs) return 0f
-        if (words.isEmpty()) {
+        if (!hasWordTiming || words.isEmpty()) {
             if (!forceWordByWord) return if (positionMs >= startTimeMs) 1f else 0f
             return intervalProgress(positionMs, startTimeMs, endTimeMs)
         }
@@ -204,7 +217,9 @@ data class LyricsDocument(
 
     fun lineAlignment(index: Int): LyricAlignment {
         val line = lines.getOrNull(index) ?: return LyricAlignment.START
+        if (format == LyricsFormat.LYS && line.agent == "right") return LyricAlignment.END
         if (!isDuet) return LyricAlignment.START
+        if (format == LyricsFormat.LYS && line.agent == "left") return LyricAlignment.START
         val singerIndex = singingAgents.indexOf(line.agent)
         return when {
             isGroupAgent(line.agent) || singerIndex < 0 -> LyricAlignment.CENTER
@@ -256,7 +271,7 @@ data class LyricsDocument(
             if (positionMs < line.endTimeMs ||
                 (index == lines.lastIndex && line.endTimeMs <= line.startTimeMs)
             ) return index
-            if (format != LyricsFormat.TTML || prefixEndTimes[index] <= positionMs) break
+            if (format == LyricsFormat.LRC || prefixEndTimes[index] <= positionMs) break
             index--
         }
         return -1
@@ -388,7 +403,7 @@ private class LyricPlaybackTimeline(
         frames = boundaries.map { (time, boundary) ->
             for (index in boundary.ends) active.remove(index)
             active.addAll(boundary.starts)
-            if (document.format == LyricsFormat.TTML) {
+            if (document.format != LyricsFormat.LRC) {
                 // An ending short part must never pull scrolling back to an older long part.
                 boundary.starts.firstOrNull { !hasMainVocals || !document.lines[it].isBackground }
                     ?.let {

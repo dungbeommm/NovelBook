@@ -130,6 +130,15 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
     val reveal = music.reveal
     val artwork = loaded?.bitmap
     val look = music.appearance
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val lifecycle by owner.lifecycle.currentStateFlow.collectAsState()
+    val foreground = music.expanded && lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (foreground && music.optionEnabled("awake")) DisposableEffect(view) {
+        val previous = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = previous }
+    }
     val immersive = look.cover == MusicCover.IMMERSIVE
     val density = androidx.compose.ui.platform.LocalDensity.current
     val safe = WindowInsets.safeDrawing.asPaddingValues()
@@ -198,8 +207,8 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
             val coverInset = with(density) { 68.dp.roundToPx() }
             @Composable
             fun titleModifier() = Modifier.fillMaxWidth().playerHeaderMarquee(ui.smoothAnimations) { width, text ->
-                if (portrait) playerLyricsHeaderTextOffset(width, text, coverInset, lyricProgress(), 1f)
-                else playerTextAlignmentOffset(0f, text, width, 1f, centerOffsetPx = centerOffset)
+                if (portrait) playerLyricsHeaderTextOffset(width, text, coverInset, lyricProgress(), if (music.optionEnabled("left")) 0f else 1f)
+                else playerTextAlignmentOffset(0f, text, width, if (music.optionEnabled("left")) 0f else 1f, centerOffsetPx = centerOffset)
             }
             Column(Modifier.layout { child, bounds ->
                 val inset = (coverInset * lyricProgress()).roundToInt().coerceAtMost(bounds.maxWidth)
@@ -228,15 +237,16 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
         BoxWithConstraints(modifier) {
             val width = maxWidth
             val height = maxHeight
-            if (!music.showArtworkLyrics || (pager.currentPage != 0 && !pager.isScrollInProgress)) {
+            if (!music.showArtworkLyrics || compactLyricsDocument(music.lyricState, song.id) == null || (pager.currentPage != 0 && !pager.isScrollInProgress)) {
                 Spacer(Modifier.fillMaxSize().then(artworkSlot).readerPressClick(onClick = { page(1) }))
             } else key(song.id) {
                 val samples = music.lyricClock.collectAsState()
                 val controls by remember(samples) { derivedStateOf { samples.value.withoutPosition() } }
                 PortraitArtworkWithLyrics(
                     lyrics = music.lyricState, playback = controls, enabled = true,
-                    lyricTextSizeSp = music.previewSize, showReadings = music.showReadings, active = music.expanded && pager.currentPage == 0,
-                    showTranslation = true, centerLyrics = true, animationMode = music.animationMode(ui.smoothAnimations),
+                    lyricTextSizeSp = music.previewSize, active = music.expanded && pager.currentPage == 0,
+                    showTranslation = music.translations, centerLyrics = music.lyricAlign == 2,
+                    translationLanguage = LyricsTranslationLanguage.entries[music.option("language")], lyricAdvanceEnabled = music.advanceLyrics, animationMode = music.animationMode(ui.smoothAnimations),
                     lyricBlurEnabled = music.lyricBlur, lyricFontWeight = music.lyricWeight,
                     contentWidth = width, preferredArtworkSize = minOf(width, height), color = colors.onSurface,
                     modifier = Modifier.fillMaxSize(), playbackSample = { samples.value },
@@ -253,7 +263,9 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
     }
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
         alpha = if (panel.frame == null) 1f else ((panel.progress() - .18f) / .64f).coerceIn(0f, 1f)
-    }.pullDownPlayer(music.expanded && music.pane.isEmpty()) { music.expanded = false }
+    }.then(spectrumModifier(SpectrumStyle.entries[music.option("spectrum").coerceIn(0, 2)],
+        foreground && !com.novel.book.app.engine.RenderRecovery.restricted, music.playing, music.discontinuity,
+        colors.onSurface, start, end, top + bottom, immersive)).pullDownPlayer(music.expanded && music.pane.isEmpty()) { music.expanded = false }
         .padding(start = start, end = end)
         .then(if (portrait) Modifier.padding(top = top, bottom = bottom) else Modifier), contentAlignment = Alignment.Center) {
         val compact = maxHeight < 546.dp
@@ -397,12 +409,18 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
     offset: Dp = 0.dp, contentWidth: Dp? = null) = key(song.id) {
     val colors = MiuixTheme.colorScheme
     val state = music.lyricState
-    val document = compactLyricsDocument(state, song.id)
+    val presentation = when {
+        state is LyricsUiState.Available && state.mediaId != song.id -> LyricsUiState.Loading
+        state is LyricsUiState.Available -> lyricPagePresentation(state)
+        else -> state
+    }
     val pickFile = { music.pane = "Lời bài hát" }
     var browse by remember { mutableStateOf<LyricBrowseAnchor?>(null) }
     var resume by remember { mutableIntStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = contentWidth ?: maxWidth
+        LyricContentTransition(presentation, Modifier.fillMaxSize()) { frame, _, target ->
+        val document = compactLyricsDocument(frame, song.id)
         if (document != null) {
             val samples = music.lyricClock.collectAsState()
             val annotations = rememberLyricAnnotations(document)
@@ -415,20 +433,15 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
                 contentWidth = width, lyricFontScale = music.lyricSize / LYRIC_PRIMARY_FONT_SIZE_SP,
                 lyricFontWeight = music.lyricWeight, lyricAnimationMode = music.animationMode(ui.smoothAnimations),
                 lyricBlurEnabled = music.lyricBlur, centerLyrics = music.lyricAlign == 2,
-                centerOffsetY = offset, showLyricsTranslation = true, showBottomFade = true,
+                centerOffsetY = offset, showLyricsTranslation = music.translations, lyricAdvanceEnabled = music.advanceLyrics,
+                lyricsTranslationLanguage = LyricsTranslationLanguage.entries[music.option("language")], showBottomFade = true,
                 resumeFollowRequestKey = resume, seekRequestKey = 0, seekPositionMs = 0,
-                emphasisColor = colors.onSurface, modifier = Modifier.fillMaxSize(), active = visible && music.expanded,
+                emphasisColor = colors.onSurface, modifier = Modifier.fillMaxSize(), active = target && visible && music.expanded,
                 playerActive = music.expanded, positionDiscontinuityRevision = music.discontinuity,
                 showLyricsRomanization = music.showReadings, annotations = annotations,
                 onBrowseAnchorChange = { browse = it },
-                alignmentOverride = when (music.lyricAlign) {
-                    1 -> LyricAlignment.START
-                    2 -> LyricAlignment.CENTER
-                    3 -> LyricAlignment.END
-                    else -> null
-                },
             )
-        } else if (state == LyricsUiState.Unavailable) {
+        } else if (frame == LyricsUiState.Unavailable) {
             val lines = music.fallbackLyrics
             if (lines.isNotEmpty()) {
                 val list = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -451,8 +464,23 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
                             fontSize = music.lyricSize.sp, lineHeight = (music.lyricSize * 1.2f).sp)
                     }
                 }
-            } else if (music.hideControlsOnLyrics) Text("Chưa có lời bài hát", Modifier.align(Alignment.Center))
-            else ReaderBasicComponent(title = "Thêm lời bài hát", summary = "LRC, SPL, TTML, SRT, VTT hoặc TXT", onClick = pickFile)
+            } else {
+                val family = rememberLyricFontFamily(music.lyricWeight)
+                val scale = music.lyricSize / LYRIC_PRIMARY_FONT_SIZE_SP
+                var measured by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Không có lời bài hát", modifier = Modifier.width(width).offset {
+                        val line = measured?.let { it.size.height / 2f - it.getLineBottom(0) } ?: 0f
+                        androidx.compose.ui.unit.IntOffset(0, (offset.toPx() + line).roundToInt())
+                    }, style = androidx.compose.ui.text.TextStyle(
+                        fontSize = music.lyricSize.sp, lineHeight = (LYRIC_PRIMARY_LINE_HEIGHT_SP * scale).sp,
+                        fontFamily = family, fontWeight = androidx.compose.ui.text.font.FontWeight(music.lyricWeight),
+                        fontSynthesis = androidx.compose.ui.text.font.FontSynthesis.None),
+                        color = colors.onSurface.copy(alpha = .72f), textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                        onTextLayout = { measured = it })
+                }
+            }
+        }
         }
         if (!music.hideControlsOnLyrics) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
@@ -493,6 +521,7 @@ private fun MusicSeek(music: LocalMusic, song: Song, smooth: Boolean) {
         onSeek = { position = (it * duration).toLong(); music.seek(position); drag = null })
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
         Text(musicTime((value*duration).toLong()),style=MiuixTheme.textStyles.footnote2)
+        MusicProgressLabel(music, song, Modifier.weight(1f).padding(horizontal = 6.dp))
         Text(musicTime(duration), style = MiuixTheme.textStyles.footnote2)
     }
 }

@@ -341,7 +341,7 @@ fun VoiceManagerPage(
         }
 
         if (filtersOpen) {
-            ReaderBottomSheet(
+            ReaderBottomSheet(scrollBody = true,
                 show = true,
                 title = "Bộ lọc giọng đọc",
                 onDismissRequest = { filtersOpen = false },
@@ -349,7 +349,7 @@ fun VoiceManagerPage(
             ) {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding()
-                        .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                        .then(com.novel.book.app.presentation.LocalSheetScroll.current ?: Modifier.verticalScroll(rememberScrollState())).padding(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
