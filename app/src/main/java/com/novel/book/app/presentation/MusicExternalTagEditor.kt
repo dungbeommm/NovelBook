@@ -25,6 +25,8 @@ internal enum class MusicExternalAction(
 ) {
     MUSIC_TAG("Music Tag Editor", "com.xjcheng.musictageditor", R.drawable.ic_external_music_tag),
     LYRICO("Lyrico", "com.lonx.lyrico", R.drawable.ic_external_lyrico),
+    // The official Lyrico external-edit integration documents its debug package.
+    LYRICO_DEBUG("Lyrico (Debug)", "com.lonx.lyrico.debug", R.drawable.ic_external_lyrico),
     LUNABEAT("LunaBeat", "com.example.LyricBox", R.drawable.ic_external_lunabeat),
     SALT_EDIT("Salt Audio Editor", "com.xuncorp.saltaudioanalyzer", R.drawable.ic_external_salt_audio_analyzer),
     SALT_ANALYZE("Salt Audio Analyzer", "com.xuncorp.saltaudioanalyzer", R.drawable.ic_external_salt_audio_analyzer, edits = false),
@@ -112,7 +114,7 @@ internal fun musicExternalEditorIntents(context: Context, song: Song, action: Mu
                 },
             )
         }
-        MusicExternalAction.LYRICO -> listOf(
+        MusicExternalAction.LYRICO, MusicExternalAction.LYRICO_DEBUG -> listOf(
             baseIntent("com.lonx.lyrico.action.EDIT_TAG").apply {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 trackExtras()
@@ -149,8 +151,11 @@ internal fun availableMusicExternalActions(isAvailable: (MusicExternalAction) ->
 @Suppress("DEPRECATION")
 internal fun installedMusicExternalEditors(context: Context, song: Song): List<MusicExternalAction> =
     availableMusicExternalActions { action ->
+        // Melox hasExternalEditor checks installation separately from launch
+        // compatibility. Do not silently hide installed older app versions.
         runCatching {
-            context.packageManager.getPackageInfo(action.packageName, 0)
+            context.packageManager.getApplicationInfo(action.packageName, 0).enabled
+        }.getOrDefault(false) || runCatching {
             musicExternalEditorIntents(context, song, action).any(context::canOpenMusicExternalEditor)
         }.getOrDefault(false)
     }

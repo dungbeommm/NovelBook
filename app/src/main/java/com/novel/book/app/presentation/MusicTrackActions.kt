@@ -20,6 +20,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.novel.book.app.presentation.components.*
@@ -32,7 +37,6 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by remember(song.id) { mutableStateOf("") }
-    var queue by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     fun close() {
         music.actionSong = null
@@ -45,9 +49,18 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
             close()
         }
     }
-    // Re-check installed handlers when the popup is opened. Never auto-launch one.
-    var editorPopup by remember(song.id) { mutableStateOf(false) }
-    var editorChoices by remember(song.id) { mutableStateOf(emptyList<MusicExternalAction>()) }
+    // Query once per sheet/resume, off the UI thread. The actual installed apps
+    // populate native dropdown entries before any popup opens.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var editorChoices by remember(song.id) { mutableStateOf<List<MusicExternalAction>?>(null) }
+    val latestSong by rememberUpdatedState(song)
+    LaunchedEffect(song.id, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            editorChoices = withContext(Dispatchers.IO) {
+                installedMusicExternalEditors(context, latestSong)
+            }
+        }
+    }
     var pendingEditor by rememberSaveable(song.id) { mutableStateOf<MusicExternalAction?>(null) }
     val edit = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val action = pendingEditor
@@ -56,15 +69,15 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
     }
     fun launchEditor(action: MusicExternalAction, writeApproved: Boolean = false) {
         pendingEditor = action
-        val opened = musicExternalEditorIntents(context, song, action)
-            .filter { context.canOpenMusicExternalEditor(it) }
+        val opened = runCatching { musicExternalEditorIntents(context, song, action)
+            .filter { context.canOpenMusicExternalEditor(it) } }.getOrDefault(emptyList())
             .any { intent ->
                 if (writeApproved && action.edits) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 runCatching { edit.launch(intent) }.isSuccess
             }
         if (!opened) {
             pendingEditor = null
-            message("Không mở được ${action.label}")
+            message("Không mở được ${action.label}. Kiểm tra phiên bản và quyền truy cập tệp của ứng dụng đó.")
         }
     }
     val writeAccess = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
@@ -74,8 +87,11 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
         else message("Chưa cấp quyền chỉnh sửa tệp nhạc")
     }
     fun chooseEditor(action: MusicExternalAction) {
-        editorPopup = false
         if (pendingEditor != null) return
+        val canOpen = runCatching {
+            musicExternalEditorIntents(context, song, action).any(context::canOpenMusicExternalEditor)
+        }.getOrDefault(false)
+        if (!canOpen) return message("${action.label} chưa hỗ trợ mở trình chỉnh sửa từ NovelBook. Thử cập nhật ứng dụng.")
         val audioUri = song.externalEditorUri() ?: return message("Không đọc được tệp nhạc")
         if (action.edits && Build.VERSION.SDK_INT >= 30 && audioUri.authority == MediaStore.AUTHORITY &&
             !context.canWriteMusicEditorUri(audioUri)) {
@@ -181,27 +197,44 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
                         music.playlistNames.forEach { title -> TrackAction(title, ReaderIcons.Playlist) { add(title) } }
                     }
                     else -> PlayerSheetCard {
-                        ReaderAnchoredPopup(queue, { queue = false }, 200.dp, anchor = {
-                            TrackAction("Thêm vào hàng đợi", ReaderIcons.AddCircle) { queue = true }
-                        }) {
-                            TrackAction("Phát tiếp theo", ReaderIcons.MusicNext) { queue = false; music.enqueue(song, true); close() }
-                            TrackAction("Thêm vào cuối", ReaderIcons.Add) { queue = false; music.enqueue(song, false); close() }
-                        }
+                        ReaderSheetActionDropdown(
+                            title = "Thêm vào hàng đợi",
+                            startAction = { Icon(ReaderIcons.AddCircle, null, Modifier.padding(end = 14.dp).size(24.dp)) },
+                            entry = DropdownEntry(listOf(
+                                DropdownItem(
+                                    text = "Phát tiếp theo",
+                                    icon = { Icon(ReaderIcons.MusicNext, null, it) },
+                                    onClick = { music.enqueue(song, true); close() },
+                                ),
+                                DropdownItem(
+                                    text = "Thêm vào cuối",
+                                    icon = { Icon(ReaderIcons.Add, null, it) },
+                                    onClick = { music.enqueue(song, false); close() },
+                                ),
+                            )),
+                        )
                         TrackAction("Thêm vào danh sách phát", ReaderIcons.CopyEditPoint) { page = "Danh sách phát" }
                         TrackAction("Album: ${song.album}", ReaderIcons.Album) { close(); browse(1, song.album) }
                         TrackAction("Nghệ sĩ: ${song.artist}", ReaderIcons.ContactsFill) { close(); browse(2, song.artist) }
                         TrackAction("Thư mục: ${song.folder}", ReaderIcons.Folder) { close(); browse(3, song.folder) }
-                        ReaderAnchoredPopup(editorPopup, { editorPopup = false }, 320.dp, minWidth = 220.dp, anchor = {
-                            TrackAction("Chỉnh sửa siêu dữ liệu", ReaderIcons.Edit) {
-                                editorChoices = installedMusicExternalEditors(context, song)
-                                if (editorChoices.isEmpty()) message("Chưa cài ứng dụng chỉnh sửa tương thích")
-                                else editorPopup = true
-                            }
-                        }) {
-                            editorChoices.forEach { action ->
-                                TrackAction(action.label, ImageVector.vectorResource(action.icon)) { chooseEditor(action) }
-                            }
-                        }
+                        ReaderSheetActionDropdown(
+                            title = "Chỉnh sửa siêu dữ liệu",
+                            startAction = { Icon(ReaderIcons.Edit, null, Modifier.padding(end = 14.dp).size(24.dp)) },
+                            summary = when {
+                                editorChoices == null -> "Đang kiểm tra ứng dụng đã cài…"
+                                editorChoices.orEmpty().isEmpty() -> "Không tìm thấy ứng dụng chỉnh sửa đã cài"
+                                else -> null
+                            },
+                            enabled = pendingEditor == null && !editorChoices.isNullOrEmpty(),
+                            entry = DropdownEntry(editorChoices.orEmpty().map { action ->
+                                val image = ImageVector.vectorResource(action.icon)
+                                DropdownItem(
+                                    text = action.label,
+                                    icon = { Icon(image, null, it) },
+                                    onClick = { chooseEditor(action) },
+                                )
+                            }),
+                        )
                         TrackAction("Chia sẻ", ReaderIcons.Share) { close(); shareMusic(context, music, song) }
                         TrackAction("Lời bài hát", ReaderIcons.TextExtraction) { page = "Lời bài hát" }
                         TrackAction("Thông tin bài hát", ReaderIcons.Info) { page = "Thông tin bài hát" }

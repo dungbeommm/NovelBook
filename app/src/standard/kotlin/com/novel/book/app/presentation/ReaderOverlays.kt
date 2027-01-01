@@ -44,6 +44,8 @@ import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -135,6 +137,46 @@ internal fun ReaderDropdownPreference(
                 summary = summary,
                 insideMargin = insideMargin,
                 maxHeight = 432.dp,
+            )
+        }
+    }
+}
+
+/** Melox OverlayDropdownMenu: a real preference hosted above the current sheet,
+ *  not the page's anchored-popup map behind the modal.
+ */
+@Composable
+internal fun ReaderSheetActionDropdown(
+    title: String,
+    entry: DropdownEntry,
+    startAction: (@Composable () -> Unit)? = null,
+    summary: String? = null,
+    enabled: Boolean = true,
+) {
+    if (useMiuixGlass() && !LocalInsideReaderWindow.current) {
+        GlassDropdownPreference(
+            title = title,
+            entry = entry,
+            backdrop = rememberDropdownBackdrop(),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            showValue = false,
+            startAction = startAction,
+            summary = summary,
+            sizing = GlassPopupSizing(maxHeight = 320.dp),
+            renderInRootScaffold = true,
+        )
+    } else {
+        ReaderControlSink {
+            WindowDropdownPreference(
+                title = title,
+                entry = entry,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
+                showValue = false,
+                startAction = startAction,
+                summary = summary,
+                maxHeight = 320.dp,
             )
         }
     }

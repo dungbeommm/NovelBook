@@ -6,13 +6,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicExternalEditorTest {
-    @Test fun includesOnlyInstalledCompatibleActions() {
+    @Test fun includesOnlyInstalledActions() {
         assertTrue(availableMusicExternalActions { false }.isEmpty())
         assertEquals(listOf(MusicExternalAction.LYRICO), availableMusicExternalActions {
             it == MusicExternalAction.LYRICO
         })
         assertEquals(listOf(MusicExternalAction.MUSIC_TAG, MusicExternalAction.LUNABEAT),
             availableMusicExternalActions { it in setOf(MusicExternalAction.MUSIC_TAG, MusicExternalAction.LUNABEAT) })
+    }
+
+    @Test fun officialLyricoDebugPackageCanAppearWithoutRelease() {
+        assertEquals("com.lonx.lyrico.debug", MusicExternalAction.LYRICO_DEBUG.packageName)
+        assertEquals(listOf(MusicExternalAction.LYRICO_DEBUG), availableMusicExternalActions {
+            it == MusicExternalAction.LYRICO_DEBUG
+        })
     }
 
     @Test fun saltEditorAndAnalyzerAreIndependentActions() {
