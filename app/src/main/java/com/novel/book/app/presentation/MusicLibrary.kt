@@ -558,7 +558,7 @@ private fun MusicGroupedLibrary(
         if (query.isBlank()) {
             if (album && albumConfig.field in setOf(MusicAlbumSortField.ALBUM, MusicAlbumSortField.ALBUM_ARTIST)) {
                 albums.forEachIndexed { i, group ->
-                    map.putIfAbsent(musicInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
+                    map.putIfAbsent(albumAlphabetInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
                 }
             } else if (!album && artistConfig.field == MusicArtistSortField.NAME) {
                 artists.forEachIndexed { i, group -> map.putIfAbsent(musicInitial(group.name), i) }
@@ -582,13 +582,11 @@ private fun MusicGroupedLibrary(
             lastQuery = query
         }
     }
-    val showIndex = index.size > 1
-    val albumEndPadding = if (showIndex) MusicIndexContentEndPadding else 16.dp
+    val showIndex = if (album) index.isNotEmpty() else index.size > 1
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The shared grid helper expects symmetric 16dp gutters. Subtract the
-        // added index lane before choosing the adaptive column count.
-        val gridWidth = (maxWidth - (albumEndPadding - 16.dp)).coerceAtLeast(0.dp)
-        val columns = if (album) musicAlbumGridColumns(albumConfig.gridStyle, gridWidth, useReaderWideLayout()) else 1
+        // Melox keeps album gutters symmetric; the narrow alphabet bar overlays
+        // the trailing margin rather than taking width from the final column.
+        val columns = if (album) musicAlbumGridColumns(albumConfig.gridStyle, maxWidth, useReaderWideLayout()) else 1
         ReaderPullToRefresh(scrollBehavior = header.scrollBehavior, busy = music.loading,
             enabled = music.granted, headerInset = top, onRefresh = music::pullRefresh) {
             if (album) {
@@ -596,7 +594,7 @@ private fun MusicGroupedLibrary(
                     columns = GridCells.Fixed(columns),
                     state = albumGrid,
                     modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
-                    contentPadding = PaddingValues(start = 16.dp, end = albumEndPadding, top = top + 12.dp, bottom = bottom + 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = bottom + 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -624,11 +622,24 @@ private fun MusicGroupedLibrary(
             Text(if (album) "Không tìm thấy album" else "Không tìm thấy nghệ sĩ",
                 Modifier.align(Alignment.Center).padding(horizontal = 20.dp))
         }
-        if (showIndex) {
+        if (showIndex && album) {
+            MusicAlbumAlphabetSideBar(
+                sectionIndexMap = index,
+                itemCount = albums.size,
+                scrollStateKey = albumGrid,
+                isAtTarget = { target -> albumGrid.firstVisibleItemIndex == target && albumGrid.firstVisibleItemScrollOffset == 0 },
+                canScrollBackward = { albumGrid.canScrollBackward },
+                scrollToItem = { albumGrid.scrollToItem(it) },
+                scrollBehavior = header.scrollBehavior,
+                contentPadding = PaddingValues(top = top, bottom = bottom),
+                modifier = Modifier.align(Alignment.TopEnd),
+                sections = if (albumConfig.descending) AlbumAlphabetSections.asReversed() else AlbumAlphabetSections,
+            )
+        } else if (showIndex) {
             Box(Modifier.align(Alignment.CenterEnd).padding(top = top, bottom = bottom)) {
                 MusicIndex(index, 0,
-                    firstVisibleIndex = { if (album) albumGrid.firstVisibleItemIndex else artistList.firstVisibleItemIndex },
-                    requestScroll = { if (album) albumGrid.requestScrollToItem(it) else artistList.requestScrollToItem(it) })
+                    firstVisibleIndex = { artistList.firstVisibleItemIndex },
+                    requestScroll = { artistList.requestScrollToItem(it) })
             }
         }
     }

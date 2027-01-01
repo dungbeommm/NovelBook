@@ -100,7 +100,7 @@ internal fun MusicLibraryDetailPage(
         linkedMapOf<String, Int>().apply {
             if (albumConfig.field == MusicAlbumSortField.ALBUM || albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) {
                 artistAlbums.forEachIndexed { i, group ->
-                    putIfAbsent(musicInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
+                    putIfAbsent(albumAlphabetInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
                 }
             }
         }
@@ -162,7 +162,7 @@ internal fun MusicLibraryDetailPage(
                 val index = if (artist != null) {
                     if (tab == 0) artistTrackIndex else artistAlbumIndex
                 } else emptyMap()
-                val showIndex = index.size > 1
+                val showIndex = if (tab == 1) index.isNotEmpty() else index.size > 1
                 val visiblePadding = PaddingValues(
                     top = pagePadding.calculateTopPadding() + 6.dp,
                     bottom = maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset) + 12.dp,
@@ -209,13 +209,11 @@ internal fun MusicLibraryDetailPage(
                     if (artistAlbums.isEmpty()) MusicDetailEmptyState("Không có album", visiblePadding)
                     else LazyVerticalGrid(
                         state = albumGrid,
-                        columns = GridCells.Fixed(musicAlbumGridColumns(albumConfig.gridStyle,
-                            (maxWidth - (if (showIndex) MusicIndexContentEndPadding - ReaderPageGutter else 0.dp)).coerceAtLeast(0.dp),
-                            useReaderWideLayout())),
+                        columns = GridCells.Fixed(musicAlbumGridColumns(albumConfig.gridStyle, maxWidth, useReaderWideLayout())),
                         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
                             start = ReaderPageGutter,
-                            end = if (showIndex) MusicIndexContentEndPadding else ReaderPageGutter,
+                            end = ReaderPageGutter,
                             top = visiblePadding.calculateTopPadding(),
                             bottom = visiblePadding.calculateBottomPadding(),
                         ),
@@ -238,13 +236,26 @@ internal fun MusicLibraryDetailPage(
                         }
                     }
                 }
-                if (showIndex) {
+                if (showIndex && tab == 1) {
+                    MusicAlbumAlphabetSideBar(
+                        sectionIndexMap = index,
+                        itemCount = artistAlbums.size,
+                        scrollStateKey = albumGrid,
+                        isAtTarget = { target -> albumGrid.firstVisibleItemIndex == target && albumGrid.firstVisibleItemScrollOffset == 0 },
+                        canScrollBackward = { albumGrid.canScrollBackward },
+                        scrollToItem = { albumGrid.scrollToItem(it) },
+                        scrollBehavior = scrollBehavior,
+                        contentPadding = PaddingValues(top = visiblePadding.calculateTopPadding(), bottom = visiblePadding.calculateBottomPadding()),
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        sections = if (albumConfig.descending) AlbumAlphabetSections.asReversed() else AlbumAlphabetSections,
+                    )
+                } else if (showIndex) {
                     Box(Modifier.align(Alignment.CenterEnd).padding(
                         top = visiblePadding.calculateTopPadding(), bottom = visiblePadding.calculateBottomPadding(),
                     )) {
                         MusicIndex(index, 0,
-                            firstVisibleIndex = { if (tab == 0) trackList.firstVisibleItemIndex else albumGrid.firstVisibleItemIndex },
-                            requestScroll = { if (tab == 0) trackList.requestScrollToItem(it) else albumGrid.requestScrollToItem(it) },
+                            firstVisibleIndex = { trackList.firstVisibleItemIndex },
+                            requestScroll = { trackList.requestScrollToItem(it) },
                         )
                     }
                 }
