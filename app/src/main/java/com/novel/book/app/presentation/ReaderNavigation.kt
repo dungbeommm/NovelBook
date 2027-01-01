@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -948,7 +949,7 @@ private fun ReaderNavigationContent(
                             Box(Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.MUSIC_DETAIL)
                                 .then(previewModifier(BackPreviewTarget.MUSIC_DETAIL))) {
                                 musicDetailStates.SaveableStateProvider(stateKey) {
-                                    MusicLibraryDetailPage(vm.music, route, closeMusicDetail,
+                                    MusicLibraryDetailPage(vm.music, route, closeMusicDetail, ui.smoothAnimations,
                                         onOpenAlbum = { openMusicDetail(MusicDetailRoute.Album(it)) },
                                         onOpenArtist = { openMusicDetail(MusicDetailRoute.Artist(it)) })
                                 }
@@ -1185,8 +1186,9 @@ private fun ReaderTabs(
     val headerTab = tabs[(navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage).coerceIn(tabs.indices)]
     // Melox's independent alphabet-index padding records the expanded Music
     // header even when the actual TopAppBar collapses with the content.
+    val viewport = LocalWindowInfo.current.containerSize
     val musicIndexWide = useReaderWideLayout()
-    val musicIndexTopBarHeight = remember(musicHeader.scrollBehavior, musicIndexWide, LocalDensity.current) {
+    val musicIndexTopBarHeight = remember(musicHeader.scrollBehavior, musicIndexWide, LocalDensity.current, viewport) {
         mutableIntStateOf(0)
     }
     // Melox TopBarScrollContent.kt reads the visible LazyLayout's actual
@@ -1344,11 +1346,11 @@ private fun ReaderTabs(
                                             abs(index - pager.currentPage - pager.currentPageOffsetFraction) >= 1f
                                         }
                                     }
-                                    remember(hidden) { Modifier.keepConstraintsWhile { hidden.value } }
+                                    remember(hidden, viewport) { Modifier.keepConstraintsWhile { hidden.value } }
                                 } else {
                                     Modifier
                                 }
-                                Box(constraintsModifier) {
+                                Box(Modifier.fillMaxSize().clipToBounds().then(constraintsModifier)) {
                                     val scrollBehavior = scrollBehaviors[index]
                                     when (tab) {
                                         Tab.MUSIC -> {

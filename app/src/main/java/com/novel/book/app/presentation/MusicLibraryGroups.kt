@@ -40,7 +40,7 @@ internal data class MusicArtistSortConfig(
 )
 
 private const val UnknownAlbum = "Không rõ album"
-private const val UnknownArtist = "Chưa rõ nghệ sĩ"
+internal const val UnknownArtist = "Chưa rõ nghệ sĩ"
 private val ArtistNameSeparatorRegex = Regex("""[，,、/&]+""")
 private val WhitespaceRegex = Regex("""\s+""")
 

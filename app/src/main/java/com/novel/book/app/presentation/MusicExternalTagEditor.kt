@@ -29,7 +29,10 @@ internal enum class MusicExternalAction(
     LYRICO_DEBUG("Lyrico (Debug)", "com.lonx.lyrico.debug", R.drawable.ic_external_lyrico),
     LUNABEAT("LunaBeat", "com.example.LyricBox", R.drawable.ic_external_lunabeat),
     SALT_EDIT("Salt Audio Editor", "com.xuncorp.saltaudioanalyzer", R.drawable.ic_external_salt_audio_analyzer),
-    SALT_ANALYZE("Salt Audio Analyzer", "com.xuncorp.saltaudioanalyzer", R.drawable.ic_external_salt_audio_analyzer, edits = false),
+    SALT_ANALYZE("Salt Audio Analyzer", "com.xuncorp.saltaudioanalyzer", R.drawable.ic_external_salt_audio_analyzer, edits = false);
+
+    val optionKey: String
+        get() = "editor_" + (if (this == LYRICO_DEBUG) LYRICO else this).name
 }
 
 internal fun Song.externalEditorUri(): Uri? {

@@ -13,12 +13,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -27,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.components.*
-import com.novel.book.app.presentation.motion.readerTabSwipe
 import com.novel.book.app.presentation.motion.rememberHaptics
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -60,6 +62,7 @@ internal fun MusicLibraryDetailPage(
     music: LocalMusic,
     route: MusicDetailRoute,
     onBack: () -> Unit,
+    smoothAnimations: Boolean,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
 ) {
@@ -112,17 +115,18 @@ internal fun MusicLibraryDetailPage(
     }
     val tabs = if (route is MusicDetailRoute.Album) listOf("Bài hát", "Nghệ sĩ tham gia")
         else listOf("Bài hát", "Album")
-    var tab by rememberSaveable(route.key, route is MusicDetailRoute.Album) { mutableIntStateOf(0) }
+    val pager = key(route) { rememberPagerState { tabs.size } }
+    val selection = rememberReaderTabSelection(pager, smoothAnimations)
     val trackList = rememberLazyListState()
     val artistList = rememberLazyListState()
     val albumGrid = rememberLazyGridState()
     // Matching Melox's visible-list driven TopBarScrollContent, use lazy state
     // rather than a scroll delta. An alphabet scrollToItem does not dispatch
     // nested scroll deltas, so its content overlap must come from the list.
-    val contentScrolled by remember(trackList, artistList, albumGrid, route) {
+    val contentScrolled by remember(trackList, artistList, albumGrid, route, pager) {
         derivedStateOf {
             when {
-                tab == 0 -> trackList.canScrollBackward
+                pager.currentPage == 0 -> trackList.canScrollBackward
                 route is MusicDetailRoute.Artist -> albumGrid.canScrollBackward
                 else -> artistList.canScrollBackward
             }
@@ -130,14 +134,11 @@ internal fun MusicLibraryDetailPage(
     }
     val colors = MiuixTheme.colorScheme
     val scrollBehavior = MiuixScrollBehavior()
-    val indexTopBarHeight = remember(route, LocalDensity.current) { mutableIntStateOf(0) }
+    val indexTopBarHeight = remember(route, LocalDensity.current, LocalWindowInfo.current.containerSize) { mutableIntStateOf(0) }
     val haptics = rememberHaptics()
     val bottomInset = LocalBottomBarInset.current
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val exists = album != null || artist != null
-    val selectTab: (Int) -> Unit = { selected ->
-        if (selected in tabs.indices && selected != tab) tab = selected
-    }
 
     ReaderPageBackdrop(trackPagerMotion = false) { backdropModifier ->
         Scaffold(
@@ -169,7 +170,7 @@ internal fun MusicLibraryDetailPage(
                             scrollBehavior, indexTopBarHeight, compactExpandedContent = true,
                         ) {
                             ReaderFilterTabs(
-                                tabs, tab, selectTab,
+                                tabs, selection.selectedIndex, selection.onSelect,
                                 Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 6.dp),
                             )
                         }
@@ -177,116 +178,120 @@ internal fun MusicLibraryDetailPage(
                 )
             },
         ) { pagePadding ->
-            BoxWithConstraints(
-                Modifier.fillMaxSize().then(backdropModifier)
+            HorizontalPager(
+                state = pager,
+                userScrollEnabled = exists,
+                modifier = Modifier.fillMaxSize().then(backdropModifier)
                     .consumeWindowInsets(pagePadding)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .readerTabSwipe(tab, tabs.size, enabled = exists, onSelect = selectTab),
-            ) {
-                val index = if (artist != null) {
-                    if (tab == 0) artistTrackIndex else artistAlbumIndex
-                } else emptyMap()
-                val showIndex = index.isNotEmpty()
-                // Use the expanded hero+tabs height for the stationary index;
-                // the list continues to receive the live collapsing padding.
-                val indexPadding = rememberMusicAlphabetIndexPadding(
-                    pagePadding, indexTopBarHeight, maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset),
-                )
-                val visiblePadding = PaddingValues(
-                    top = pagePadding.calculateTopPadding() + 6.dp,
-                    bottom = maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset) + 12.dp,
-                    end = if (showIndex && tab == 0) 4.dp else 0.dp,
-                )
-                if (!exists) {
-                    MusicDetailEmptyState("Không còn nội dung này", visiblePadding)
-                } else if (tab == 0) {
-                    LazyColumn(
-                        state = trackList,
-                        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = visiblePadding,
-                    ) {
-                        if (album != null) {
-                            discSections.forEach { section ->
-                                section.discNumber?.let { disc ->
-                                    item(key = "disc:$disc", contentType = "disc") {
-                                        val duration = remember(section) { section.tracks.sumOf { it.duration.coerceAtLeast(0L) } }
-                                        Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text("Đĩa $disc", style = MiuixTheme.textStyles.subtitle)
-                                            Spacer(Modifier.weight(1f))
-                                            Text(
-                                                "${section.tracks.size} bài hát · ${musicTime(duration)}",
-                                                color = colors.onSurfaceVariantSummary,
-                                                style = MiuixTheme.textStyles.footnote1,
-                                            )
+                    .clipToBounds(),
+            ) { tab ->
+                BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+                    val index = if (artist != null) {
+                        if (tab == 0) artistTrackIndex else artistAlbumIndex
+                    } else emptyMap()
+                    val showIndex = index.isNotEmpty()
+                    // Use the expanded hero+tabs height for the stationary index;
+                    // the list continues to receive the live collapsing padding.
+                    val indexPadding = rememberMusicAlphabetIndexPadding(
+                        pagePadding, indexTopBarHeight, maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset),
+                    )
+                    val visiblePadding = PaddingValues(
+                        top = pagePadding.calculateTopPadding() + 6.dp,
+                        bottom = maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset) + 12.dp,
+                        end = if (showIndex && tab == 0) 4.dp else 0.dp,
+                    )
+                    if (!exists) {
+                        MusicDetailEmptyState("Không còn nội dung này", visiblePadding)
+                    } else if (tab == 0) {
+                        LazyColumn(
+                            state = trackList,
+                            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                            contentPadding = visiblePadding,
+                        ) {
+                            if (album != null) {
+                                discSections.forEach { section ->
+                                    section.discNumber?.let { disc ->
+                                        item(key = "disc:$disc", contentType = "disc") {
+                                            val duration = remember(section) { section.tracks.sumOf { it.duration.coerceAtLeast(0L) } }
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text("Đĩa $disc", style = MiuixTheme.textStyles.subtitle)
+                                                Spacer(Modifier.weight(1f))
+                                                Text(
+                                                    "${section.tracks.size} bài hát · ${musicTime(duration)}",
+                                                    color = colors.onSurfaceVariantSummary,
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                )
+                                            }
                                         }
                                     }
+                                    items(section.tracks, key = Song::id, contentType = { "song" }) { song ->
+                                        MusicDetailTrackRow(music, song, orderedTracks, showAlbum = false)
+                                    }
                                 }
-                                items(section.tracks, key = Song::id, contentType = { "song" }) { song ->
-                                    MusicDetailTrackRow(music, song, orderedTracks, showAlbum = false)
+                            } else {
+                                items(orderedTracks, key = Song::id, contentType = { "song" }) { song ->
+                                    MusicDetailTrackRow(music, song, orderedTracks, showAlbum = true)
                                 }
                             }
-                        } else {
-                            items(orderedTracks, key = Song::id, contentType = { "song" }) { song ->
-                                MusicDetailTrackRow(music, song, orderedTracks, showAlbum = true)
+                        }
+                    } else if (artist != null) {
+                        if (artistAlbums.isEmpty()) MusicDetailEmptyState("Không có album", visiblePadding)
+                        else LazyVerticalGrid(
+                            state = albumGrid,
+                            columns = GridCells.Fixed(musicAlbumGridColumns(albumConfig.gridStyle, maxWidth, useReaderWideLayout())),
+                            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                            contentPadding = PaddingValues(
+                                start = ReaderPageGutter,
+                                end = ReaderPageGutter,
+                                top = visiblePadding.calculateTopPadding(),
+                                bottom = visiblePadding.calculateBottomPadding(),
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(MusicAlbumGridSpacing),
+                            verticalArrangement = Arrangement.spacedBy(MusicAlbumGridSpacing),
+                        ) {
+                            items(artistAlbums, key = MusicAlbumGroup::key, contentType = { "album" }) { item ->
+                                MusicAlbumGridItem(item, albumConfig.gridStyle, { onOpenAlbum(item.key) })
+                            }
+                        }
+                    } else {
+                        if (participatingArtists.isEmpty()) MusicDetailEmptyState("Không rõ nghệ sĩ tham gia", visiblePadding)
+                        else LazyColumn(
+                            state = artistList,
+                            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                            contentPadding = visiblePadding,
+                        ) {
+                            items(participatingArtists, key = MusicArtistGroup::key, contentType = { "artist" }) { item ->
+                                MusicArtistListItem(item, { onOpenArtist(item.key) })
                             }
                         }
                     }
-                } else if (artist != null) {
-                    if (artistAlbums.isEmpty()) MusicDetailEmptyState("Không có album", visiblePadding)
-                    else LazyVerticalGrid(
-                        state = albumGrid,
-                        columns = GridCells.Fixed(musicAlbumGridColumns(albumConfig.gridStyle, maxWidth, useReaderWideLayout())),
-                        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            start = ReaderPageGutter,
-                            end = ReaderPageGutter,
-                            top = visiblePadding.calculateTopPadding(),
-                            bottom = visiblePadding.calculateBottomPadding(),
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(MusicAlbumGridSpacing),
-                        verticalArrangement = Arrangement.spacedBy(MusicAlbumGridSpacing),
-                    ) {
-                        items(artistAlbums, key = MusicAlbumGroup::key, contentType = { "album" }) { item ->
-                            MusicAlbumGridItem(item, albumConfig.gridStyle, { onOpenAlbum(item.key) })
-                        }
+                    if (showIndex && tab == 1) {
+                        MusicAlphabetSideBar(
+                            sectionIndexMap = index,
+                            itemCount = artistAlbums.size,
+                            scrollStateKey = albumGrid,
+                            isAtTarget = { target -> albumGrid.firstVisibleItemIndex == target && albumGrid.firstVisibleItemScrollOffset == 0 },
+                            canScrollBackward = { albumGrid.canScrollBackward },
+                            scrollToItem = { albumGrid.scrollToItem(it) },
+                            scrollBehavior = scrollBehavior,
+                            contentPadding = indexPadding,
+                            modifier = Modifier.align(Alignment.TopEnd),
+                            sections = musicAlphabetSections(albumConfig.descending),
+                        )
+                    } else if (showIndex) {
+                        MusicListAlphabetSideBar(
+                            index = index,
+                            itemCount = orderedTracks.size,
+                            listState = trackList,
+                            scrollBehavior = scrollBehavior,
+                            contentPadding = indexPadding,
+                            modifier = Modifier.align(Alignment.TopEnd),
+                        )
                     }
-                } else {
-                    if (participatingArtists.isEmpty()) MusicDetailEmptyState("Không rõ nghệ sĩ tham gia", visiblePadding)
-                    else LazyColumn(
-                        state = artistList,
-                        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = visiblePadding,
-                    ) {
-                        items(participatingArtists, key = MusicArtistGroup::key, contentType = { "artist" }) { item ->
-                            MusicArtistListItem(item, { onOpenArtist(item.key) })
-                        }
-                    }
-                }
-                if (showIndex && tab == 1) {
-                    MusicAlphabetSideBar(
-                        sectionIndexMap = index,
-                        itemCount = artistAlbums.size,
-                        scrollStateKey = albumGrid,
-                        isAtTarget = { target -> albumGrid.firstVisibleItemIndex == target && albumGrid.firstVisibleItemScrollOffset == 0 },
-                        canScrollBackward = { albumGrid.canScrollBackward },
-                        scrollToItem = { albumGrid.scrollToItem(it) },
-                        scrollBehavior = scrollBehavior,
-                        contentPadding = indexPadding,
-                        modifier = Modifier.align(Alignment.TopEnd),
-                        sections = musicAlphabetSections(albumConfig.descending),
-                    )
-                } else if (showIndex) {
-                    MusicListAlphabetSideBar(
-                        index = index,
-                        itemCount = orderedTracks.size,
-                        listState = trackList,
-                        scrollBehavior = scrollBehavior,
-                        contentPadding = indexPadding,
-                        modifier = Modifier.align(Alignment.TopEnd),
-                    )
                 }
             }
         }
@@ -294,15 +299,15 @@ internal fun MusicLibraryDetailPage(
 }
 
 @Composable
-private fun MusicDetailArtwork(song: Song?, modifier: Modifier, round: Boolean) {
+private fun MusicDetailArtwork(song: Song?, modifier: Modifier) {
     val colors = MiuixTheme.colorScheme
-    val corner = if (round) 36.dp else 14.dp
+    val corner = 14.dp
     if (song != null) AlbumArt(song, modifier, corner)
     else Box(
         modifier.clip(RoundedCornerShape(corner)).background(colors.primary.copy(alpha = .12f)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(if (round) ReaderIcons.ContactsFill else ReaderIcons.Audio, null, Modifier.fillMaxSize(.42f), tint = colors.primary)
+        Icon(ReaderIcons.Audio, null, Modifier.fillMaxSize(.42f), tint = colors.primary)
     }
 }
 
@@ -316,7 +321,7 @@ private fun MusicAlbumDetailHeader(album: MusicAlbumGroup) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MusicDetailArtwork(cover, Modifier.size(96.dp), round = false)
+        MusicDetailArtwork(cover, Modifier.size(96.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(album.name, style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -330,13 +335,12 @@ private fun MusicAlbumDetailHeader(album: MusicAlbumGroup) {
 
 @Composable
 private fun MusicArtistDetailHeader(artist: MusicArtistGroup) {
-    val cover = remember(artist.tracks) { artist.tracks.firstOrNull { it.artwork.isNotBlank() } ?: artist.coverTrack }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MusicDetailArtwork(cover, Modifier.size(72.dp), round = true)
+        MusicArtistArtwork(artist, 72.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(artist.name, style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -246,7 +246,7 @@ internal fun MusicAlphabetSideBar(
                 modifier = Modifier
                     .width(MusicAlphabetSideBarWidth)
                     .height(barHeight)
-                    .pointerInput(sections, sectionIndexMap, scrollStateKey) {
+                    .pointerInput(sections, sectionIndexMap, scrollStateKey, barHeight, ranges) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()

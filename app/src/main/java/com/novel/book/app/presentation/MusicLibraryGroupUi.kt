@@ -157,12 +157,11 @@ internal fun MusicArtistListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cover = remember(artist.tracks) { musicGroupCover(artist.tracks) }
     ReaderBasicComponent(
         modifier = modifier.fillMaxWidth(),
         startAction = {
             Row {
-                MusicGroupArtwork(cover, Modifier.size(48.dp), 24.dp)
+                MusicArtistArtwork(artist, 48.dp)
                 // Native BasicComponent already gives startAction 8dp spacing.
                 Spacer(Modifier.width(4.dp))
             }

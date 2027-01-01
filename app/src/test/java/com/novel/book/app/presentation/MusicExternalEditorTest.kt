@@ -6,6 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicExternalEditorTest {
+    @Test fun separateEditorOptionsExceptForLyricoBuildVariants() {
+        assertEquals(5, MusicExternalAction.entries.distinctBy { it.optionKey }.size)
+        assertEquals(MusicExternalAction.LYRICO.optionKey, MusicExternalAction.LYRICO_DEBUG.optionKey)
+        assertFalse(MusicExternalAction.SALT_EDIT.optionKey == MusicExternalAction.SALT_ANALYZE.optionKey)
+    }
+
     @Test fun includesOnlyInstalledActions() {
         assertTrue(availableMusicExternalActions { false }.isEmpty())
         assertEquals(listOf(MusicExternalAction.LYRICO), availableMusicExternalActions {

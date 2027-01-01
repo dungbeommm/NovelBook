@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.novel.book.app.presentation.MusicExternalAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -835,10 +836,20 @@ internal fun PlaybackAppearancePage(vm: PlayerViewModel, ui: UiState, route: Str
                 item { PlaybackOptionsPreferences(vm, ui) }
                 item { ReadingDisplayPreferences(vm, ui) }
             }
-            SettingsRoute.APPEARANCE_SONGS -> item { SettingsPreferenceGroup {
-                MusicSwitch(music, "covers", "Hiện ảnh bìa trong danh sách", true)
-                if (music.optionEnabled("covers", true)) MusicSwitch(music, "rect", "Cho phép ảnh bìa chữ nhật")
-            } }
+            SettingsRoute.APPEARANCE_SONGS -> {
+                item { SettingsPreferenceGroup {
+                    MusicSwitch(music, "covers", "Hiện ảnh bìa trong danh sách", true)
+                    if (music.optionEnabled("covers", true)) MusicSwitch(music, "rect", "Cho phép ảnh bìa chữ nhật")
+                } }
+                item {
+                    SettingsSubHeader("Chỉnh sửa siêu dữ liệu")
+                    SettingsPreferenceGroup {
+                        MusicExternalAction.entries.distinctBy { it.optionKey }.forEach { action ->
+                            MusicSwitch(music, action.optionKey, action.label, true)
+                        }
+                    }
+                }
+            }
             SettingsRoute.APPEARANCE_LYRICS -> item {
                 com.novel.book.app.presentation.LyricsLongTermPreferences(music)
             }

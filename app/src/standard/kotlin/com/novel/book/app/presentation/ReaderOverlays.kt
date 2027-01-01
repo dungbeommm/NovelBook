@@ -45,7 +45,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -157,14 +157,12 @@ internal fun ReaderSheetActionDropdown(
         GlassDropdownPreference(
             title = title,
             entry = entry,
-            backdrop = rememberDropdownBackdrop(),
+            backdrop = LocalModalSurfaceBackdrop.current ?: rememberDropdownBackdrop(),
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
             showValue = false,
             startAction = startAction,
             summary = summary,
-            sizing = GlassPopupSizing(maxHeight = 320.dp),
-            renderInRootScaffold = true,
         )
     } else {
         ReaderControlSink {

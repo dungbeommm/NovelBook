@@ -80,7 +80,6 @@ import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.novel.book.app.presentation.components.WallpaperCard as Card
@@ -408,7 +407,6 @@ private fun BookCard(
 ) {
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
-    val coverCorner = rememberCoverCornerDp()
     val glassInterface = useMiuixGlass()
     val renderGlass = glassInterface && isRuntimeShaderSupported()
     // The menu and the gradient sample the same cover, excluding the overlaid controls.
@@ -451,7 +449,7 @@ private fun BookCard(
     }
     Card(
         modifier = modifier.fillMaxWidth().semantics { this.selected = isSelected },
-        cornerRadius = coverCorner,
+        cornerRadius = 18.dp,
         insideMargin = PaddingValues(0.dp),
         onClick = onClick,
         onLongPress = onLongPress,

@@ -52,12 +52,14 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
     // Query once per sheet/resume, off the UI thread. The actual installed apps
     // populate native dropdown entries before any popup opens.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var editorChoices by remember(song.id) { mutableStateOf<List<MusicExternalAction>?>(null) }
+    val enabledEditors = MusicExternalAction.entries.filter { music.optionEnabled(it.optionKey, true) }
+    var editorChoices by remember(song.id, enabledEditors) { mutableStateOf<List<MusicExternalAction>?>(null) }
     val latestSong by rememberUpdatedState(song)
-    LaunchedEffect(song.id, lifecycle) {
+    LaunchedEffect(song.id, song.metadataRevision, enabledEditors, lifecycle) {
+        if (enabledEditors.isEmpty()) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             editorChoices = withContext(Dispatchers.IO) {
-                installedMusicExternalEditors(context, latestSong)
+                installedMusicExternalEditors(context, latestSong).filter { it in enabledEditors }
             }
         }
     }
@@ -217,7 +219,7 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
                         TrackAction("Album: ${song.album}", ReaderIcons.Album) { close(); browse(1, song.album) }
                         TrackAction("Nghệ sĩ: ${song.artist}", ReaderIcons.ContactsFill) { close(); browse(2, song.artist) }
                         TrackAction("Thư mục: ${song.folder}", ReaderIcons.Folder) { close(); browse(3, song.folder) }
-                        ReaderSheetActionDropdown(
+                        if (enabledEditors.isNotEmpty()) ReaderSheetActionDropdown(
                             title = "Chỉnh sửa siêu dữ liệu",
                             startAction = { Icon(ReaderIcons.Edit, null, Modifier.padding(end = 14.dp).size(24.dp)) },
                             summary = when {
