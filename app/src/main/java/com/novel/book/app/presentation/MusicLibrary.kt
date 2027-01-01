@@ -544,8 +544,13 @@ private fun MusicGroupedLibrary(
             lastQuery = query
         }
     }
+    val showIndex = index.size > 1
+    val albumEndPadding = if (showIndex) MusicIndexContentEndPadding else 16.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = if (album) musicAlbumGridColumns(albumConfig.gridStyle, maxWidth, useReaderWideLayout()) else 1
+        // The shared grid helper expects symmetric 16dp gutters. Subtract the
+        // added index lane before choosing the adaptive column count.
+        val gridWidth = (maxWidth - (albumEndPadding - 16.dp)).coerceAtLeast(0.dp)
+        val columns = if (album) musicAlbumGridColumns(albumConfig.gridStyle, gridWidth, useReaderWideLayout()) else 1
         ReaderPullToRefresh(scrollBehavior = header.scrollBehavior, busy = music.loading,
             enabled = music.granted, headerInset = top, onRefresh = music::pullRefresh) {
             if (album) {
@@ -553,7 +558,7 @@ private fun MusicGroupedLibrary(
                     columns = GridCells.Fixed(columns),
                     state = albumGrid,
                     modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = bottom + 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = albumEndPadding, top = top + 12.dp, bottom = bottom + 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -567,7 +572,7 @@ private fun MusicGroupedLibrary(
                 LazyColumn(
                     state = artistList,
                     modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
-                    contentPadding = PaddingValues(top = top + 12.dp, bottom = bottom + 24.dp),
+                    contentPadding = PaddingValues(end = if (showIndex) MusicIndexContentEndPadding - 28.dp else 0.dp, top = top + 12.dp, bottom = bottom + 24.dp),
                 ) {
                     items(artists, key = { it.key }, contentType = { "artist" }) { group ->
                         MusicArtistListItem(group, onClick = {
@@ -581,7 +586,7 @@ private fun MusicGroupedLibrary(
             Text(if (album) "Không tìm thấy album" else "Không tìm thấy nghệ sĩ",
                 Modifier.align(Alignment.Center).padding(horizontal = 20.dp))
         }
-        if (index.size > 1) {
+        if (showIndex) {
             Box(Modifier.align(Alignment.CenterEnd).padding(top = top, bottom = bottom)) {
                 MusicIndex(index, 0,
                     firstVisibleIndex = { if (album) albumGrid.firstVisibleItemIndex else artistList.firstVisibleItemIndex },
@@ -591,10 +596,15 @@ private fun MusicGroupedLibrary(
     }
 }
 
+// Reserve the actual 26dp draggable lane plus 8dp breathing room.
+internal val MusicIndexLaneWidth = 26.dp
+internal val MusicIndexContentEndPadding = MusicIndexLaneWidth + 8.dp
+
 @Composable
-private fun MusicIndex(index: Map<String, Int>, headerCount: Int,
+internal fun MusicIndex(index: Map<String, Int>, headerCount: Int,
     firstVisibleIndex: () -> Int, requestScroll: (Int) -> Unit,
 ) {
+    if (index.size < 2) return
     val entries = remember(index) { index.entries.toList() }
     val colors = MiuixTheme.colorScheme
     var touched by remember(entries) { mutableIntStateOf(-1) }
@@ -605,7 +615,7 @@ private fun MusicIndex(index: Map<String, Int>, headerCount: Int,
         }
     }
     val selected = (if (touched >= 0) touched else current).coerceIn(entries.indices)
-    BoxWithConstraints(Modifier.width(26.dp).heightIn(max = (entries.size * 17).dp).fillMaxHeight()) {
+    BoxWithConstraints(Modifier.width(MusicIndexLaneWidth).heightIn(max = (entries.size * 17).dp).fillMaxHeight()) {
         val cell = maxHeight / entries.size
         if (touched in entries.indices) {
             Box(Modifier.offset {
@@ -634,7 +644,7 @@ private fun MusicIndex(index: Map<String, Int>, headerCount: Int,
             },
             onValueChangeFinished = { touched = -1 },
             valueRange = 0f..entries.lastIndex.toFloat(), steps = entries.size - 2,
-            reverseDirection = true, width = 26.dp,
+            reverseDirection = true, width = MusicIndexLaneWidth,
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0f }
                 .semantics { contentDescription = "Chuyển tới chữ cái"; stateDescription = entries[selected].key },
         )

@@ -73,7 +73,10 @@ internal fun MusicLibraryDetailPage(
         (route as? MusicDetailRoute.Artist)?.let { target -> artists.firstOrNull { it.key == target.key } }
     }
     val discSections = remember(album) { musicAlbumDiscSections(album?.tracks.orEmpty()) }
-    val orderedTracks = remember(discSections, artist) { artist?.tracks ?: discSections.flatMap { it.tracks } }
+    val orderedTracks = remember(discSections, artist) {
+        artist?.let { sortMusic(it.tracks, MusicSort.TITLE, descending = false) }
+            ?: discSections.flatMap { it.tracks }
+    }
     val participatingArtists = remember(album, artists) {
         val participatingKeys = groupMusicArtists(album?.tracks.orEmpty())
             .map { it.key }.filter { it.isNotBlank() }
@@ -84,6 +87,24 @@ internal fun MusicLibraryDetailPage(
     val artistAlbums = remember(artist, albums, albumConfig) {
         val albumKeys = artist?.tracks.orEmpty().mapTo(HashSet()) { musicAlbumGroupKey(it.album, it.albumArtist) }
         sortMusicAlbums(albums.filter { it.key in albumKeys }, albumConfig)
+    }
+    // Artist songs are alphabetically ordered; preserve disc/track order
+    // inside an album. Reuse the shared music index.
+    val artistTrackIndex = remember(artist, orderedTracks) {
+        linkedMapOf<String, Int>().apply {
+            if (artist != null) orderedTracks.forEachIndexed { i, song ->
+                putIfAbsent(musicInitial(song.title), i)
+            }
+        }
+    }
+    val artistAlbumIndex = remember(artistAlbums, albumConfig.field) {
+        linkedMapOf<String, Int>().apply {
+            if (albumConfig.field == MusicAlbumSortField.ALBUM || albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) {
+                artistAlbums.forEachIndexed { i, group ->
+                    putIfAbsent(musicInitial(if (albumConfig.field == MusicAlbumSortField.ALBUM_ARTIST) group.albumArtist else group.name), i)
+                }
+            }
+        }
     }
     val title = album?.name ?: artist?.name ?: when (route) {
         is MusicDetailRoute.Album -> "Album"
@@ -139,9 +160,14 @@ internal fun MusicLibraryDetailPage(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .readerTabSwipe(tab, tabs.size, enabled = exists, onSelect = selectTab),
             ) {
+                val index = if (artist != null) {
+                    if (tab == 0) artistTrackIndex else artistAlbumIndex
+                } else emptyMap()
+                val showIndex = index.size > 1
                 val visiblePadding = PaddingValues(
                     top = pagePadding.calculateTopPadding() + 6.dp,
                     bottom = maxOf(pagePadding.calculateBottomPadding(), bottomInset, navInset) + 12.dp,
+                    end = if (showIndex && tab == 0) MusicIndexContentEndPadding - 16.dp else 0.dp,
                 )
                 if (!exists) {
                     MusicDetailEmptyState("Không còn nội dung này", visiblePadding)
@@ -184,11 +210,13 @@ internal fun MusicLibraryDetailPage(
                     if (artistAlbums.isEmpty()) MusicDetailEmptyState("Không có album", visiblePadding)
                     else LazyVerticalGrid(
                         state = albumGrid,
-                        columns = GridCells.Fixed(musicAlbumGridColumns(albumConfig.gridStyle, maxWidth, useReaderWideLayout())),
+                        columns = GridCells.Fixed(musicAlbumGridColumns(albumConfig.gridStyle,
+                            (maxWidth - (if (showIndex) MusicIndexContentEndPadding - ReaderPageGutter else 0.dp)).coerceAtLeast(0.dp),
+                            useReaderWideLayout())),
                         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
                             start = ReaderPageGutter,
-                            end = ReaderPageGutter,
+                            end = if (showIndex) MusicIndexContentEndPadding else ReaderPageGutter,
                             top = visiblePadding.calculateTopPadding(),
                             bottom = visiblePadding.calculateBottomPadding(),
                         ),
@@ -209,6 +237,16 @@ internal fun MusicLibraryDetailPage(
                         items(participatingArtists, key = MusicArtistGroup::key, contentType = { "artist" }) { item ->
                             MusicArtistListItem(item, { onOpenArtist(item.key) })
                         }
+                    }
+                }
+                if (showIndex) {
+                    Box(Modifier.align(Alignment.CenterEnd).padding(
+                        top = visiblePadding.calculateTopPadding(), bottom = visiblePadding.calculateBottomPadding(),
+                    )) {
+                        MusicIndex(index, 0,
+                            firstVisibleIndex = { if (tab == 0) trackList.firstVisibleItemIndex else albumGrid.firstVisibleItemIndex },
+                            requestScroll = { if (tab == 0) trackList.requestScrollToItem(it) else albumGrid.requestScrollToItem(it) },
+                        )
                     }
                 }
             }

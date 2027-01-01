@@ -95,9 +95,7 @@ internal fun MusicSortMenu(music: LocalMusic) {
                     MusicSort.ARTIST,
                     MusicSort.ALBUM,
                     MusicSort.FILE,
-                    MusicSort.SIZE,
                     MusicSort.ADDED,
-                    MusicSort.DURATION,
                 )
                 add(DropdownEntry(fields.map { field ->
                     DropdownItem(text = field.label, selected = music.songSort == field,

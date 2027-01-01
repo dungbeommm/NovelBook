@@ -1267,7 +1267,7 @@ private fun ReaderTabs(
                             Tab.HOME -> "Trang chủ"
                             Tab.LIBRARY -> "Thư viện"
                             Tab.SETTINGS -> "Cài đặt"
-                            Tab.MUSIC -> "Bài hát"
+                            Tab.MUSIC -> "Nhạc"
                             Tab.VIDEO -> "Phim"
                             Tab.SEARCH -> "Tìm kiếm"
                         },
