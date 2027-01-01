@@ -97,6 +97,8 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderSourceDropdownPreference
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.LocalBottomBarInset
+import com.novel.book.app.presentation.LocalReaderPageHorizontalInsets
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
@@ -637,12 +639,6 @@ private fun ResumeBanner(
     val second = stories.getOrNull(1)
     val layout = bannerLayout(stories.size, song != null)
     val window = LocalWindowInfo.current.containerSize
-    val safe = WindowInsets.safeDrawing
-    val limit = with(androidx.compose.ui.platform.LocalDensity.current) {
-        val usableHeight = (window.height - safe.getTop(this) - safe.getBottom(this)).toDp()
-        if (window.width > window.height) (usableHeight * .64f).coerceIn(160.dp, 280.dp) * 1.85f
-        else Dp.Infinity
-    }
     val dimensions = when (layout) {
         BannerLayout.EMPTY -> return
         BannerLayout.SONG -> Modifier.height(100.dp)
@@ -659,8 +655,11 @@ private fun ResumeBanner(
         if (!story.isComic && !story.readText && ui.activeStory?.id == story.id && !ui.isTextReader)
             vm.togglePlayIfPaused()
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)
-        .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = limit).fillMaxWidth().then(dimensions)) {
+    if (window.width > window.height) {
+        LandscapeResumeBanner(stories, song, vm, ui, list, launch, launching, corner, open)
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter).then(dimensions)) {
         val height = maxHeight
         val split = first != null && (second != null || song != null)
         val story = if (split) second else first
@@ -739,6 +738,102 @@ private fun ResumeBanner(
                             album()
                             Column(Modifier.weight(1f)) { labels() }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Compute in pixels so identical children never split an odd rounding pixel.
+internal data class LandscapeBannerSize(val storyWidth: Int, val storyHeight: Int, val album: Int)
+
+internal fun landscapeBannerSize(
+    width: Int, height: Int, gap: Int, stories: Int, music: Boolean, rail: Boolean,
+): LandscapeBannerSize {
+    val stacked = rail && stories == 2
+    val columns = (if (stacked) 1 else stories) + if (music) 1 else 0
+    if (columns == 0) return LandscapeBannerSize(0, 0, 0)
+    val available = (width - gap * (columns - 1)).coerceAtLeast(0)
+    val units = (if (stacked) 2 else stories * 2) + if (music) 1 else 0
+    val side = minOf(height, available / units).coerceAtLeast(0)
+    val row = if (stacked) ((side - gap) / 2).coerceAtLeast(0) else side
+    val total = if (stacked) row * 2 + gap else side
+    return LandscapeBannerSize(if (stories > 0) total * 2 else 0, if (stories > 0) row else 0,
+        if (music) total else 0)
+}
+
+@Composable
+internal fun LandscapeResumeBanner(
+    stories: List<Story>, song: Song?, vm: PlayerViewModel, ui: UiState, list: LazyListState,
+    launch: HomeLaunchFrame, launching: Boolean, corner: Dp, open: (Story) -> Unit,
+) {
+    val rail = useReaderWideLayout()
+    val insets = LocalReaderPageHorizontalInsets.current ?: WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    val safe = WindowInsets.safeDrawing
+    val window = LocalWindowInfo.current.containerSize
+    val bottom = LocalBottomBarInset.current
+    val gap = 10.dp
+    val shape = RoundedCornerShape(corner)
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(insets).padding(horizontal = ReaderPageGutter),
+        contentAlignment = Alignment.TopCenter) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val gapPx = with(density) { gap.roundToPx() }
+        val size = with(density) {
+            val viewport = window.height - safe.getTop(this) - maxOf(safe.getBottom(this), bottom.roundToPx())
+            val cap = minOf((viewport * .78f).toInt(), (if (rail && stories.size == 2) 300.dp else 192.dp).roundToPx())
+            landscapeBannerSize(constraints.maxWidth, cap, gapPx, stories.size, song != null, rail)
+        }
+        val stacked = rail && stories.size == 2
+        val height = if (stacked) size.storyHeight * 2 + gapPx else maxOf(size.storyHeight, size.album)
+        val visible by remember(list, height) {
+            derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < height }
+        }
+        val render = visible && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && ui.currentTab == Tab.HOME &&
+            !ui.isPlayerOpen && !ui.storyDetail.isOpen && !vm.music.expanded && ui.standaloneSettingsRoute == null && ui.sheet == null
+        val cards: @Composable () -> Unit = {
+            stories.forEachIndexed { index, story ->
+                key(story.id, story.coverUrl) {
+                    var art by remember { mutableStateOf(if (story.coverUrl.isNullOrBlank()) BannerArtwork(null) else null) }
+                    val cardHeight = with(density) { size.storyHeight.toDp() }
+                    val inset = minOf(8.dp, cardHeight / 10)
+                    val coverHeight = cardHeight - inset * 2
+                    val coverWidth = coverHeight * (2f / 3f)
+                    val radius = (minOf(corner, cardHeight / 2) - inset).coerceIn(0.dp, coverWidth / 2)
+                    Box(Modifier.size(with(density) { size.storyWidth.toDp() }, cardHeight)
+                        .readerPressClick { open(story) }.clip(shape)) {
+                        PlayerBackdrop("story:${story.id}", story.coverUrl, art, render, ui.smoothAnimations && !launching,
+                            Modifier.matchParentSize(), launch) { ready ->
+                            if (index == 0 && (stories.size > 1 || song != null)) launch.leftReady = ready
+                            else launch.storyReady = ready
+                        }
+                        Row(Modifier.fillMaxSize().padding(inset), horizontalArrangement = Arrangement.spacedBy(inset)) {
+                            CoverArt(story, modifier = Modifier.size(coverWidth, coverHeight), corner = radius,
+                                sizeHintPx = 360, onArtwork = { art = BannerArtwork(it) })
+                            BannerCaption(story, false, coverHeight < 100.dp, Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(gap)) { cards() } else cards()
+            if (song != null) key(song.id, song.artwork, song.metadataRevision) {
+                var caption by remember { mutableIntStateOf(0) }
+                var loaded by remember { mutableStateOf(false) }
+                LaunchedEffect(launch, loaded, caption) { launch.musicReady = loaded && caption > 0 }
+                Box(Modifier.size(with(density) { size.album.toDp() })
+                    .readerPressClick(onClickLabel = "Phát nhạc") { vm.music.playRecent(song) }.clip(shape)) {
+                    GradientCoverArtwork(coverClearFraction(size.album, caption)) { modifier ->
+                        AlbumArt(song, modifier, 0.dp) { loaded = true }
+                    }
+                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().onSizeChanged { caption = it.height }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Text(song.title, style = MiuixTheme.textStyles.body2, color = Color.White,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(song.artist, style = MiuixTheme.textStyles.footnote2, color = Color.White.copy(alpha = .9f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

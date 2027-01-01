@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -166,7 +167,9 @@ internal fun PlayerScreen(
     selectedSentenceIndex: Int?,
     onSelectSentence: (Int?) -> Unit,
     actionBarBackdrop: Backdrop?,
+    dockProgress: () -> Float = { 1f },
 ) {
+    val chrome = Modifier.graphicsLayer { alpha = ((dockProgress() - .18f) / .64f).coerceIn(0f, 1f) }
     val story = ui.activeStory ?: return
     val lyrics = ui.isKaraoke
     val pager = rememberPagerState(initialPage = if (lyrics) 1 else 0) { 2 }
@@ -203,8 +206,6 @@ internal fun PlayerScreen(
                 vm::togglePlay, selectedSentenceIndex, onSelectSentence, actionBarBackdrop)
         }
         val notices: @Composable () -> Unit = {
-            if (ui.isBuffering && ui.chapterLoadError == null)
-                Text("Đang tải…", style = MiuixTheme.textStyles.body2, modifier = Modifier.padding(bottom = 4.dp))
             PlaybackStatusNotices(ui, vm::togglePlay)
         }
         val toggle = pager.currentPage == 1
@@ -213,23 +214,25 @@ internal fun PlayerScreen(
             val artSize = compactLandscapeArtworkSize(left, maxHeight)
             val contentWidth = compactLandscapePaneContentWidth(maxWidth - left)
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(left).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    AudioArtwork(vm, ui, story, dockArtwork, dockPlatter, animateVinyl, Modifier.size(artSize), 0.dp) { 0f }
+                Box(Modifier.width(left).fillMaxHeight().zIndex(1f), contentAlignment = Alignment.Center) {
+                    AudioArtwork(vm, ui, story, dockArtwork, dockPlatter, animateVinyl, dockProgress, Modifier.size(artSize), 0.dp) { 0f }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.width(contentWidth), verticalAlignment = Alignment.CenterVertically) {
-                        PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels), 0) { 0f }
-                        PlayerVoiceButton(vm)
-                        PlayerLyricsToggle(vm, toggle)
+                    Row(Modifier.width(contentWidth).zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
+                        PlayerTitle(vm, ui, story, Modifier.weight(1f), dockLabels, dockProgress, 0) { 0f }
+                        Row(chrome) {
+                            PlayerVoiceButton(vm)
+                            PlayerLyricsToggle(vm, toggle)
+                        }
                     }
-                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).width(contentWidth)) { page ->
+                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).width(contentWidth).then(chrome)) { page ->
                         if (page == 1) lines() else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                             notices()
                             ImmersivePlayerControls(vm, ui, toggle, compact = true, inLandscape = true)
                         }
                     }
-                    if (toggle) notices()
+                    if (toggle) Box(chrome) { notices() }
                 }
             }
         } else {
@@ -239,29 +242,29 @@ internal fun PlayerScreen(
             val inset = with(LocalDensity.current) { ((header - 8.dp) * .74f + 12.dp).roundToPx() }
             Row(Modifier.fillMaxHeight(), horizontalArrangement = Arrangement.Center) {
                 val side = if (wide) 12.dp else 24.dp
-                Column(Modifier.width(left).fillMaxHeight()) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        AudioArtwork(vm, ui, story, dockArtwork, dockPlatter, animateVinyl,
+                Column(Modifier.width(left).fillMaxHeight().zIndex(1f)) {
+                    Box(Modifier.weight(1f).fillMaxWidth().zIndex(1f)) {
+                        AudioArtwork(vm, ui, story, dockArtwork, dockPlatter, animateVinyl, dockProgress,
                             Modifier.fillMaxSize().padding(horizontal = side), header, progress)
                         PlayerTitle(vm, ui, story, Modifier.fillMaxWidth().padding(horizontal = side).height(header).layout { child, constraints ->
                             val x = (inset * progress()).roundToInt().coerceIn(0, constraints.maxWidth)
                             val placeable = child.measure(constraints.offset(horizontal = -x))
                             layout(placeable.width + x, placeable.height) { placeable.placeRelative(x, 0) }
-                        }.then(dockLabels), inset, progress)
+                        }, dockLabels, dockProgress, inset, progress)
                         if (!wide) HorizontalPager(state = pager,
-                            modifier = Modifier.fillMaxSize().padding(top = header)) { page ->
+                            modifier = Modifier.fillMaxSize().padding(top = header).then(chrome)) { page ->
                             if (page == 1) Box(Modifier.fillMaxSize().padding(horizontal = side)) { lines() }
                             else Box(Modifier.fillMaxSize().noGrayClick(onClick = vm::togglePlay))
                         }
                     }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = side)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = side).then(chrome)) {
                         notices()
                         ImmersivePlayerControls(vm, ui, toggle, compact, widePane = wide)
                     }
                 }
                 if (wide) {
                     Spacer(Modifier.width(landscapePlayerPaneSpacing(space)))
-                    Box(Modifier.width(landscapePlayerLyricsPaneWidth(space)).fillMaxHeight()) { lines() }
+                    Box(Modifier.width(landscapePlayerLyricsPaneWidth(space)).fillMaxHeight().then(chrome)) { lines() }
                 }
             }
         }
@@ -334,7 +337,7 @@ internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Mod
 @Composable
 private fun AudioArtwork(
     vm: PlayerViewModel, ui: UiState, story: Story, dockArtwork: Modifier,
-    dockPlatter: Modifier, animateVinyl: Boolean, modifier: Modifier, header: Dp, progress: () -> Float,
+    dockPlatter: Modifier, animateVinyl: Boolean, dockProgress: () -> Float, modifier: Modifier, header: Dp, progress: () -> Float,
 ) {
     val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
     val ratio = if (vinyl) 1f else .74f
@@ -356,28 +359,29 @@ private fun AudioArtwork(
         val click = { if (progress() > .5f) vm.openStoryDetail(story) else vm.togglePlay() }
         if (vinyl) {
             VinylDiscArtwork(story, animateVinyl && ui.isPlaying && ui.smoothAnimations, dockArtwork,
-                dockPlatter, placement.readerPressClick { click() })
+                dockPlatter, dockProgress, placement.readerPressClick { click() })
         } else {
-            val shape = nbControlShape(24.dp)
-            CoverArt(story, modifier = placement.then(dockArtwork).shadow(12.dp, shape).clip(shape)
-                .readerPressClick { click() }, corner = 24.dp, sizeHintPx = 640)
+            CoverArt(story, modifier = placement.then(dockArtwork)
+                .readerPressClick { click() }, corner = 0.dp, sizeHintPx = 640)
         }
     }
 }
 
 @Composable
 private fun PlayerTitle(
-    vm: PlayerViewModel, ui: UiState, story: Story, modifier: Modifier, inset: Int, progress: () -> Float,
+    vm: PlayerViewModel, ui: UiState, story: Story, modifier: Modifier,
+    dockLabels: Modifier, dockProgress: () -> Float, inset: Int, progress: () -> Float,
 ) {
     @Composable
     fun label() = Modifier.fillMaxWidth().playerHeaderMarquee(ui.smoothAnimations) { width, text ->
-        playerLyricsHeaderTextOffset(width, text, inset, progress(), 1f)
+        playerLyricsHeaderTextOffset(width, text, inset, progress(), dockProgress())
     }
-    Column(modifier.readerPressClick { vm.openStoryDetail(story) },
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-        Text(story.title, label(), style = MiuixTheme.textStyles.title3, maxLines = 1)
-        Text(ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" }, label(),
-            style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface.copy(alpha = .65f), maxLines = 1)
+    Box(modifier.readerPressClick { vm.openStoryDetail(story) }, contentAlignment = Alignment.Center) {
+        Column(dockLabels, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(story.title, label(), style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" }, label(),
+                style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface.copy(alpha = .65f), maxLines = 1)
+        }
     }
 }
 
@@ -446,9 +450,9 @@ private fun PlayerLyricsToggle(vm: PlayerViewModel, lyrics: Boolean) {
     val colors = MiuixTheme.colorScheme
     MiuixIconButton(onClick = vm::toggleKaraoke) {
         MiuixIcon(
-            ReaderIcons.NotesFill,
+            if (lyrics) ReaderIcons.NotesFill else ReaderIcons.Notes,
             if (lyrics) "Hiện bìa truyện" else "Hiện lời truyện",
-            tint = if (lyrics) colors.primary else colors.onSurface.copy(alpha = 0.72f),
+            tint = colors.onSurface.copy(alpha = 0.72f),
         )
     }
 }
@@ -663,6 +667,7 @@ private fun VinylDiscArtwork(
     isRotating: Boolean,
     sharedArtwork: Modifier,
     platterModifier: Modifier,
+    dockProgress: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val angle = rememberVinylRotationAngle(isRotating)
@@ -674,15 +679,13 @@ private fun VinylDiscArtwork(
             imageUrl = story.coverUrl,
             modifier = Modifier.fillMaxSize(0.67f).then(sharedArtwork)
                 .graphicsLayer {
-                    rotationZ = angle.value
-                    shape = CircleShape
-                    clip = true
+                    val turn = (angle.value + 180f) % 360f - 180f
+                    rotationZ = turn * ((dockProgress() - .25f) / .75f).coerceIn(0f, 1f)
                 },
-            corner = 200.dp,
+            corner = 0.dp,
             label = null,
             sizeHintPx = 640,
             fallbackKey = story.id,
-            shape = CircleShape,
         )
 
     }

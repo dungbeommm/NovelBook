@@ -1576,8 +1576,6 @@ private fun ReaderPlayerLayer(
     val story = ui.activeStory
     val open = ui.isPlayerOpen && story != null
     var viewport by remember { mutableStateOf<Rect?>(null) }
-    var fullCover by remember(story?.id) { mutableStateOf<Rect?>(null) }
-    var fullLabels by remember(story?.id) { mutableStateOf<Rect?>(null) }
     val host = viewport
     val safe = WindowInsets.safeDrawing
     val direction = LocalLayoutDirection.current
@@ -1601,14 +1599,9 @@ private fun ReaderPlayerLayer(
                 }
 
                 val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
-                val lyrics = ui.isKaraoke && layout == PlayerLayout.PORTRAIT
-                val hasHeroOverlay = morphing && !isReader &&
-                    reveal.dockCover?.let { dock?.contains(it.center) == true } == true
-                val hasLabelsOverlay = morphing && !isReader &&
-                    reveal.dockLabels?.let { dock?.contains(it.center) == true } == true
-                val vinyl = !isReader && ui.playerSeekStyle == PlayerSeekStyle.VINYL
-                val fullCoverAlpha = if (hasHeroOverlay) 0f else 1f
-                val fullLabelAlpha = if (hasLabelsOverlay) 0f else 1f
+                val dockCover = reveal.dockCover?.takeIf { dock?.contains(it.center) == true }
+                val dockLabels = reveal.dockLabels?.takeIf { dock?.contains(it.center) == true }
+                val audioProgress = if (frame != null) readProgress else ({ 1f })
                 // The karaoke action capsule samples the actual player background,
                 // not the wallpaper capture of the page underneath this player layer.
                 val capturePlayerBackdrop = open && (ui.isKaraoke || layout == PlayerLayout.WIDE_TWO_PANE) && !isReader &&
@@ -1643,7 +1636,7 @@ private fun ReaderPlayerLayer(
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             val p = readProgress().coerceIn(0f, 1f)
-                            alpha = if (frame != null && host != null && p < 0.999f) {
+                            alpha = if (isReader && frame != null && host != null && p < 0.999f) {
                                 ((p - 0.18f) / 0.64f).coerceIn(0f, 1f)
                             } else {
                                 1f
@@ -1658,33 +1651,70 @@ private fun ReaderPlayerLayer(
                             PlayerScreen(
                                 vm,
                                 ui,
-                                Modifier.onGloballyPositioned { fullCover = it.readerBounds() }
-                                    .graphicsLayer { alpha = fullCoverAlpha },
-                                Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
-                                    .graphicsLayer { alpha = fullLabelAlpha },
-                                Modifier.graphicsLayer { alpha = fullCoverAlpha },
-                                animateVinyl = open && !hasHeroOverlay && ui.standaloneSettingsRoute == null,
+                                audioDockMotion(dockCover, audioProgress, cover = true,
+                                    vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL,
+                                    compact = ui.taskbarStyle == com.novel.book.app.model.TaskbarStyle.PILL_CD),
+                                audioDockMotion(dockLabels, audioProgress),
+                                audioDockMotion(dockCover, audioProgress, platter = true),
+                                animateVinyl = open && !morphing && ui.standaloneSettingsRoute == null,
+                                dockProgress = audioProgress,
                                 selectedSentenceIndex = selectedSentenceIndex,
                                 onSelectSentence = onSelectSentence,
                                 actionBarBackdrop = playerActionBackdrop,
                             )
                         }
                     }
-                    if ((hasHeroOverlay || hasLabelsOverlay) && host != null) {
-                        PlayerMorphOverlay(
-                            story = story,
-                            chapterTitle = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                            host = host,
-                            dockCover = if (hasHeroOverlay) reveal.dockCover else null,
-                            fullCover = fullCover,
-                            dockLabels = if (hasLabelsOverlay) reveal.dockLabels else null,
-                            fullLabels = fullLabels,
-                            lyrics = lyrics,
-                            vinyl = vinyl,
-                            readProgress = readProgress,
-                        )
-                    }
                 }
+            }
+        }
+    }
+}
+
+// Measure before placing the moving layer. Its own transform never feeds back into the next frame.
+internal fun audioCoverRadius(width: Float, height: Float, maxRadius: Float): Float =
+    minOf(maxRadius, minOf(width, height) * .16f)
+
+private class AudioCoverShape(val x: Float, val y: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+        Outline.Rounded(RoundRect(Rect(0f, 0f, size.width, size.height), CornerRadius(x, y)))
+}
+
+internal fun audioDockMotion(
+    dock: Rect?, progress: () -> Float, cover: Boolean = false, vinyl: Boolean = false,
+    platter: Boolean = false, compact: Boolean = false,
+) = Modifier.layout { measurable, constraints ->
+    val child = measurable.measure(constraints)
+    layout(child.width, child.height) {
+        val origin = coordinates?.positionInRoot()
+        child.placeWithLayer(0, 0) {
+            val p = progress().coerceIn(0f, 1f)
+            if (size.minDimension <= 0f) return@placeWithLayer
+            transformOrigin = TransformOrigin(0f, 0f)
+            val target = dock?.takeIf { it.width > 0 && it.height > 0 }
+            if (target != null && origin != null) {
+                val sx = target.width / size.width
+                val sy = target.height / size.height
+                scaleY = sy + (1f - sy) * p
+                scaleX = if (cover || platter) sx + (1f - sx) * p else scaleY
+                translationX = (target.left - origin.x) * (1f - p)
+                translationY = (target.top - origin.y) * (1f - p)
+            }
+            if (target != null && !cover && !platter) {
+                val width = (target.width + (size.width - target.width) * p) / scaleX
+                shape = PlayerPanelShape(Rect(0f, 0f, width, size.height), 0f)
+                clip = true
+            }
+            if (platter || target == null) alpha = ((p - .18f) / .64f).coerceIn(0f, 1f)
+            if (cover) {
+                val end = if (vinyl) size.minDimension / 2 else audioCoverRadius(size.width, size.height, 24.dp.toPx())
+                val start = (if (compact) 8.dp else 6.dp).toPx()
+                val radius = if (vinyl) {
+                    val circle = minOf(size.width * scaleX, size.height * scaleY) / 2f
+                    start + (circle - start) * (p * 4f).coerceAtMost(1f)
+                } else start + (end - start) * p
+                shape = AudioCoverShape(radius / scaleX, radius / scaleY)
+                clip = true
+                if (!vinyl) shadowElevation = 12.dp.toPx() * p
             }
         }
     }
