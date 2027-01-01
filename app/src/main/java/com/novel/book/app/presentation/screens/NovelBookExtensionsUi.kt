@@ -1362,12 +1362,17 @@ private fun NovelBookInstalledExtensionCard(
                                         },
                                         trailingIcon = if (isPassword) {
                                             {
-                                                TextButton(
-                                                    colors = readerModalTextButtonColors(),
-                                                    text = if (visible) "Ẩn" else "Hiện",
+                                                IconButton(
                                                     onClick = { revealedPasswords[field.key] = !visible },
-                                                    textStyle = MiuixTheme.textStyles.footnote2,
-                                                )
+                                                    modifier = Modifier.size(44.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (visible) ReaderIcons.Hide else ReaderIcons.Show,
+                                                        contentDescription = if (visible) "Ẩn mật khẩu" else "Hiện mật khẩu",
+                                                        tint = cs.onSurfaceVariantActions,
+                                                        modifier = Modifier.size(24.dp),
+                                                    )
+                                                }
                                             }
                                         } else null,
                                         modifier = Modifier.fillMaxWidth(),

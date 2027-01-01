@@ -682,7 +682,7 @@ private fun VideoFilmDetail(
     val playIcon = ImageVector.vectorResource(R.drawable.melox_player_play)
     val savedIcon = if (state.saved) ReaderIcons.Ok else ReaderIcons.AddBookmark
     val listState = key(film.title.id) { rememberLazyListState() }
-    var selectedTab by rememberSaveable(film.title.id) { mutableIntStateOf(1) }
+    var selectedTab by rememberSaveable(film.title.id) { mutableIntStateOf(0) }
     val selectTab: (Int) -> Unit = { next ->
         if (next != selectedTab) {
             if (listState.firstVisibleItemIndex > 0) listState.requestScrollToItem(if (wide) 2 else 1)

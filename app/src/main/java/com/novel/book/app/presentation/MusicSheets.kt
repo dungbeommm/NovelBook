@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import android.content.Context
@@ -350,12 +351,14 @@ private fun LyricPrioritySheet(music: LocalMusic, back: () -> Unit) {
     val closeButton: @Composable () -> Unit = {
         val icon: @Composable () -> Unit = { Icon(ReaderIcons.Close1, "Hủy", Modifier.size(28.dp)) }
         if (glass) GlassIconButton(onClick = back, content = icon)
-        else ReaderIconButton(onClick = back, content = icon)
+        else ReaderIconButton(onClick = back,
+            minWidth = GlassBottomSheetDefaults.ButtonSize, minHeight = GlassBottomSheetDefaults.ButtonSize, content = icon)
     }
     val confirmButton: @Composable () -> Unit = {
         val icon: @Composable () -> Unit = { Icon(ReaderIcons.Ok, "Lưu thứ tự ưu tiên", Modifier.size(28.dp)) }
         if (glass) GlassIconButton(onClick = done, content = icon)
-        else ReaderIconButton(onClick = done, content = icon)
+        else ReaderIconButton(onClick = done,
+            minWidth = GlassBottomSheetDefaults.ButtonSize, minHeight = GlassBottomSheetDefaults.ButtonSize, content = icon)
     }
     val body: @Composable (PaddingValues, Dp) -> Unit = { header, bottom ->
         val padding = PaddingValues(top = header.calculateTopPadding(),
@@ -371,7 +374,7 @@ private fun LyricPrioritySheet(music: LocalMusic, back: () -> Unit) {
             move(from.key as LyricsPriority, to.key as LyricsPriority)
         }
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             state = list,
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -422,7 +425,7 @@ private fun LyricPrioritySheet(music: LocalMusic, back: () -> Unit) {
             startAction = closeButton, endAction = confirmButton,
             progressiveBlur = true, renderInRootScaffold = true,
             backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current,
-            containerColor = readerSheetBackground(), insideMargin = DpSize.Zero,
+            containerColor = readerSheetBackground(), insideMargin = GlassBottomSheetDefaults.InsideMargin,
             defaultWindowInsetsPadding = false,
             sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
             scrollOffset = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE },
@@ -434,7 +437,7 @@ private fun LyricPrioritySheet(music: LocalMusic, back: () -> Unit) {
         }
     } else {
         ReaderBottomSheet(show = true, title = "Thứ tự ưu tiên lời", onDismissRequest = back,
-            startAction = closeButton, endAction = confirmButton, insideMargin = DpSize.Zero,
+            startAction = closeButton, endAction = confirmButton, insideMargin = GlassBottomSheetDefaults.InsideMargin,
             sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
             defaultWindowInsetsPadding = false, progressiveHeader = false) {
             body(PaddingValues(0.dp), 0.dp)
