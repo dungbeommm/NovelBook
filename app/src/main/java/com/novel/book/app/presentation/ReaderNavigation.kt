@@ -227,7 +227,7 @@ internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
 internal val LocalPlayerReveal = staticCompositionLocalOf<PlayerRevealState?> { null }
 
 internal class PlayerRevealState {
-    val motion = DockMotion()
+    val motion = PlayerSheetTransitionState()
     var roundDock by mutableStateOf(false)
     var dockBounds by mutableStateOf<Rect?>(null)
     var dockCover by mutableStateOf<Rect?>(null)
@@ -697,13 +697,14 @@ private fun ReaderNavigationContent(
     val dockSong = vm.music.current
     val miniContent: MiniDockContent? = when {
         !videoExpanded && musicDock == MusicDock.FULL ->
-            MiniDockContent { wide, compact, interactive -> MusicMini(vm.music, ui, wide, compact, interactive) }
+            MiniDockContent(owner = vm.music.reveal) { wide, compact, interactive -> MusicMini(vm.music, ui, wide, compact, interactive) }
         videoMiniVisible -> MiniDockContent { wide, compact, interactive ->
             VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive && !videoExpanded, expanded = videoExpanded,
                 openEpisodes = { videoEpisodesOpen = true })
         }
         owner == null || owner?.kind == MiniKind.FILM || videoExpanded || miniStory == null -> null
         else -> MiniDockContent(
+            owner = reveal,
             reading = miniStory.isComic || ui.isTextReader,
             music = if (musicDock == MusicDock.COVER && dockSong != null) { wide, interactive ->
                 MusicMini(vm.music, ui, wide, compact = false, interactive = interactive, roundSong = dockSong)
@@ -1496,7 +1497,8 @@ internal fun rememberPlayerPanel(
     backProgress: () -> Float? = { null },
 ): PlayerPanelState {
     val host = viewport
-    val dock = reveal.dockBounds
+    val motion = reveal.motion
+    val dock = motion.frozen?.takeIf { motion.target == host }?.panel ?: reveal.dockBounds
     val frame = if (host != null && dock != null && reveal.fromDock) {
         Rect(dock.left - host.left, dock.top - host.top, dock.right - host.left, dock.bottom - host.top)
             .takeIf { it.width > 0f && it.height > 0f && it.top > 0f && it.top < host.height }
@@ -1526,8 +1528,15 @@ internal fun rememberPlayerPanel(
             val destination = if (open) 1f else 0f
             if (!ui.smoothAnimations) fraction.snapTo(destination)
             else if (frame != null && ui.backPreviewStyle != BackPreviewStyle.OFF) {
+                // Wait for the resident layout to produce its first recording before starting a tap.
+                if (open && fraction.value == 0f) {
+                    for (attempt in 0..3) {
+                        if (motion.ready) break
+                        androidx.compose.runtime.withFrameNanos { }
+                    }
+                }
                 fraction.animateTo(destination, spring(dampingRatio = 1f, stiffness = 360f,
-                    visibilityThreshold = .001f), initialVelocity = initialVelocity)
+                    visibilityThreshold = .5f / (host?.height ?: travel).coerceAtLeast(1f)), initialVelocity = initialVelocity)
             } else fraction.settlePlayer(destination, initialVelocity, ui.backPreviewStyle, opening = open)
         }
     }
@@ -1543,6 +1552,15 @@ internal fun rememberPlayerPanel(
             }
     } }
     SideEffect {
+        if (motion.target != host || !reveal.fromDock || open && !dragging && fraction.value >= .999f) motion.frozen = null
+        if (frame != null && reveal.fromDock && motion.frozen == null && dock != null && (dragging || fraction.value < .999f || !open)) {
+            motion.frozen = SheetSource(dock, reveal.dockCover, reveal.dockLabels, reveal.roundDock)
+        }
+        if (!open && !dragging && fraction.value <= .001f && !reveal.released) {
+            motion.atFull = false
+            motion.ready = false
+        }
+        motion.opened = open
         reveal.motion.target = host
         reveal.motion.progress = readProgress
         reveal.motion.travel = travel
@@ -1588,21 +1606,15 @@ private fun ReaderPlayerLayer(
     val dock = reveal.dockBounds
     val panel = rememberPlayerPanel(host, reveal, open, ui, backProgress)
     val frame = panel.frame
-    val travel = panel.travel
-    val readProgress = panel.progress
     val layerVisible = panel.visible
     val panelDark = if (layerVisible) panel.stableDark(flowDark, reveal, open) else flowDark
     PlayerFlowTheme(ui.colorMode, panelDark) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
             if (layerVisible && story != null) {
-                val panelModifier = Modifier.graphicsLayer {
-                    playerPanelMotion(frame, host, readProgress(), travel)
-                }
-
                 val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
-                val dockCover = reveal.dockCover?.takeIf { dock?.contains(it.center) == true }
+                val dockCover = reveal.motion.frozen?.cover ?: reveal.dockCover?.takeIf { dock?.contains(it.center) == true }
                 val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
-                val audioProgress = if (frame != null) readProgress else ({ 1f })
+                val audioProgress: () -> Float = if (frame != null) reveal.motion::displayed else ({ 1f })
                 // The karaoke action capsule samples the actual player background,
                 // not the wallpaper capture of the page underneath this player layer.
                 val capturePlayerBackdrop = open && (ui.isKaraoke || layout == PlayerLayout.WIDE_TWO_PANE) && !isReader &&
@@ -1613,65 +1625,52 @@ private fun ReaderPlayerLayer(
                     rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
                 } else null
 
-                Box(
-                    Modifier.fillMaxSize()
-                        .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
-                        .then(if (ui.isTextReader && ui.textSettings.paged) Modifier else swipeBack)
-                        .then(panelModifier),
-                ) {
-                    val backdropMotion = Modifier.matchParentSize().graphicsLayer {
-                        alpha = playerSheetBackgroundAlpha(audioProgress())
-                    }
-                    if (isReader) {
-                        val colors = rememberPlayerBackdropColors(story)
-                        val backdrop = remember(colors) { Brush.verticalGradient(colors) }
-                        Box(backdropMotion.background(backdrop))
-                    } else {
-                        PlayerBackdrop(
-                            artwork = artwork,
-                            style = ui.playerBackdropStyle,
-                            animate = ui.smoothAnimations,
-                            flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
-                            modifier = backdropMotion.then(
-                                if (playerActionBackdrop != null) Modifier.layerBackdrop(playerActionBackdrop) else Modifier,
-                            ),
-                        )
-                    }
-                    androidx.compose.foundation.layout.Spacer(Modifier.matchParentSize()
-                        .sheetHandoff(reveal, panel, host, !isReader && !vinyl))
+                PlayerSheetContentOverlay(reveal, panel, host, !isReader && !vinyl && dockCover != null, vinyl && !isReader, story.id) {
                     Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            val p = readProgress().coerceIn(0f, 1f)
-                            alpha = if (isReader && frame != null && host != null && p < 0.999f) {
-                                playerSheetContentAlpha(p)
-                            } else {
-                                1f
-                            }
-                        },
+                        Modifier.fillMaxSize()
+                            .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
+                            .then(if (ui.isTextReader && ui.textSettings.paged) Modifier else swipeBack),
                     ) {
-                        if (ui.isTextReader && !story.isComic) {
-                            TextReaderScreen(vm, ui)
-                        } else if (isReader) {
-                            ComicReaderScreen(vm, ui)
+                        val backdropMotion = Modifier.matchParentSize().recordSheet(SheetPart.BACKGROUND)
+                        if (isReader) {
+                            val colors = rememberPlayerBackdropColors(story)
+                            val backdrop = remember(colors) { Brush.verticalGradient(colors) }
+                            Box(backdropMotion.background(backdrop))
                         } else {
-                            PlayerScreen(
-                                vm,
-                                ui,
-                                if (vinyl) Modifier.graphicsLayer {
-                                    shape = androidx.compose.foundation.shape.CircleShape
-                                    clip = true
-                                    alpha = playerSheetContentAlpha(audioProgress())
-                                } else audioDockMotion(dockCover, audioProgress,
-                                    landscape = layout != PlayerLayout.PORTRAIT, lyrics = ui.isKaraoke,
-                                    compact = ui.taskbarStyle == com.novel.book.app.model.TaskbarStyle.PILL_CD),
-                                Modifier.graphicsLayer { alpha = playerSheetContentAlpha(audioProgress()) },
-                                Modifier.graphicsLayer { alpha = playerSheetContentAlpha(audioProgress()) },
-                                animateVinyl = layerVisible && ui.standaloneSettingsRoute == null,
-                                dockProgress = audioProgress,
-                                selectedSentenceIndex = selectedSentenceIndex,
-                                onSelectSentence = onSelectSentence,
-                                actionBarBackdrop = playerActionBackdrop,
+                            PlayerBackdrop(
+                                artwork = artwork,
+                                style = ui.playerBackdropStyle,
+                                animate = ui.smoothAnimations,
+                                flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
+                                modifier = backdropMotion.then(
+                                    if (playerActionBackdrop != null) Modifier.layerBackdrop(playerActionBackdrop) else Modifier,
+                                ),
                             )
+                        }
+                        Box(Modifier.fillMaxSize().recordSheet(SheetPart.CONTENT)) {
+                            if (ui.isTextReader && !story.isComic) {
+                                TextReaderScreen(vm, ui)
+                            } else if (isReader) {
+                                ComicReaderScreen(vm, ui)
+                            } else {
+                                PlayerScreen(
+                                    vm,
+                                    ui,
+                                    if (vinyl) Modifier.graphicsLayer {
+                                        shape = androidx.compose.foundation.shape.CircleShape
+                                        clip = true
+                                    } else audioDockMotion(dockCover, audioProgress, recording = LocalSheetRecording.current,
+                                        landscape = layout != PlayerLayout.PORTRAIT, lyrics = ui.isKaraoke,
+                                        compact = ui.taskbarStyle == com.novel.book.app.model.TaskbarStyle.PILL_CD),
+                                    Modifier,
+                                    Modifier,
+                                    animateVinyl = layerVisible && ui.standaloneSettingsRoute == null,
+                                    dockProgress = audioProgress,
+                                    selectedSentenceIndex = selectedSentenceIndex,
+                                    onSelectSentence = onSelectSentence,
+                                    actionBarBackdrop = playerActionBackdrop,
+                                )
+                            }
                         }
                     }
                 }
@@ -1691,16 +1690,17 @@ private class AudioCoverShape(val x: Float, val y: Float) : Shape {
 
 internal fun audioDockMotion(
     dock: Rect?, progress: () -> Float, landscape: Boolean, lyrics: Boolean, compact: Boolean,
+    recording: SheetRecording? = null,
 ) = Modifier.layout { measurable, constraints ->
     val child = measurable.measure(constraints)
     layout(child.width, child.height) {
-        val origin = coordinates?.positionInRoot()
+        val origin = coordinates?.positionInRoot()?.let { it.copy(y = it.y - (recording?.residentY ?: 0)) }
         child.placeWithLayer(0, 0) {
             val p = progress().coerceIn(0f, 1f)
             if (size.minDimension <= 0f) return@placeWithLayer
             transformOrigin = TransformOrigin(0f, 0f)
             if (dock != null && !dock.isEmpty && origin != null) {
-                val full = Rect(origin, size)
+                val full = recording?.target ?: Rect(origin, size).also { recording?.target = it }
                 val rect = if (lyrics) sharedContainerRect(dock, full, p)
                     else sheetArtworkFrame(dock, full, p, landscape)
                 scaleX = rect.width / size.width
@@ -1731,7 +1731,7 @@ internal fun PlayerMorphOverlay(
     // Refit the actual bitmap within the changing frame instead of stretching a square layer.
     fun frame(p: Float) = if (linear) sharedContainerRect(source, target, p)
         else sheetArtworkFrame(source, target, p, landscape)
-    MusicCoverFace(song, musicArt, Modifier.layout { measurable, constraints ->
+    MusicCoverFace(song, musicArt, Modifier.recordSheet(SheetPart.ART).layout { measurable, constraints ->
         val rect = frame(readProgress())
         val child = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(
             rect.width.roundToInt().coerceAtLeast(1), rect.height.roundToInt().coerceAtLeast(1)))

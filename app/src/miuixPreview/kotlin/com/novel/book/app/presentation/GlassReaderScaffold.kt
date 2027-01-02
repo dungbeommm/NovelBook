@@ -133,6 +133,26 @@ internal fun GlassReaderScaffold(
             shadow = GlassShadows.Float,
         )
     } else Modifier
+    val movingSurface: (@Composable (Dp) -> Modifier)? = if (backdrop == null) null else { corner ->
+        Modifier.glassPanel(
+            backdrop = backdrop,
+            shape = top.yukonga.miuix.kmp.material.GlassShape(corner),
+            material = dockMaterial,
+            shading = shadeMiuix,
+            stroke = GlassNavigationBarDefaults.stroke(),
+            shadow = GlassShadows.Float,
+        )
+    }
+    val readerMotion = LocalPlayerReveal.current?.motion
+    val musicMotion = LocalMusicReveal.current?.motion
+    androidx.compose.runtime.DisposableEffect(readerMotion, musicMotion, movingSurface) {
+        readerMotion?.material = movingSurface
+        musicMotion?.material = movingSurface
+        onDispose {
+            readerMotion?.material = null
+            musicMotion?.material = null
+        }
+    }
     val miniPlayerVisibility = rememberSessionVisibility(ui, dockVisible && miniContent != null)
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {

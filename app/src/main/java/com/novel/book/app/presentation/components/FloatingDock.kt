@@ -1,18 +1,11 @@
 package com.novel.book.app.presentation.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -22,6 +15,10 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import com.novel.book.app.presentation.captureMiniContent
 import com.novel.book.app.presentation.navigationMotion
+import com.novel.book.app.presentation.LocalMusicReveal
+import com.novel.book.app.presentation.PlayerRevealState
+import com.novel.book.app.presentation.PlayerInputOwner
+import com.novel.book.app.presentation.inputOwner
 import com.novel.book.app.presentation.playerSheetDragTarget
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -67,6 +64,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -114,7 +116,50 @@ import kotlin.math.roundToInt
 internal val ReaderPageGutter = 16.dp
 internal fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 
+@Composable
+private fun Modifier.islandMotion(self: PlayerRevealState?, other: PlayerRevealState?, right: Boolean): Modifier {
+    if (self == null) return this
+    // Measure outside the translated layer. A sibling sliding offscreen must never feed its
+    // translated coordinates back into either island's starting position.
+    val shell = rememberGraphicsLayer()
+    return layout { measurable, constraints ->
+        val child = measurable.measure(constraints)
+        layout(child.width, child.height) {
+            val left = coordinates?.positionInRoot()?.x ?: 0f
+            child.placeWithLayer(0, 0) {
+                val peer = other?.takeIf { it.fromDock }?.motion
+                val window = peer?.target
+                translationX = if (peer == null || window == null) 0f else {
+                    val edge = if (right) window.right - left else window.left - left - size.width
+                    edge * com.novel.book.app.presentation.melox.easeOutCubic((peer.displayed() / .3f).coerceIn(0f, 1f))
+                }
+            }
+        }
+    }.drawWithContent {
+        val motion = self.motion
+        if (!self.fromDock || motion.displayed() <= .001f) {
+            drawContent()
+        } else if (motion.generation != null && (motion.displayed() < .3f || !motion.ready)) {
+            // Refresh the inner row after a track change without painting a second capsule.
+            shell.record { this@drawWithContent.drawContent() }
+        }
+    }.pointerInput(self, other) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if ((self.fromDock && self.inputOwner() != PlayerInputOwner.MINI) ||
+                (other?.fromDock == true && other.motion.displayed() > 0f)) {
+                down.consume()
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }
+}
+
 internal class MiniDockContent(
+    private val owner: PlayerRevealState? = null,
     private val reading: Boolean = false,
     private val music: (@Composable (wide: Boolean, interactive: Boolean) -> Unit)? = null,
     private val primary: @Composable (Boolean, Boolean, Boolean) -> Unit,
@@ -123,7 +168,7 @@ internal class MiniDockContent(
     fun splitFraction(smooth: Boolean): Float {
         val target = if (music == null) 0f else 1f
         if (!smooth || !reading) return target
-        return animateFloatAsState(target, GlassMotion.navShowHide(), label = "musicDock").value.coerceIn(0f, 1f)
+        return animateFloatAsState(target, GlassMotion.springOf<Float>(.82f, .3f), label = "musicDock").value.coerceIn(0f, 1f)
     }
 
     @Composable
@@ -138,14 +183,17 @@ internal class MiniDockContent(
         var outgoing by remember { mutableStateOf(music) }
         SideEffect { if (music != null || fraction == 0f) outgoing = music }
         val cover = music ?: outgoing
+        val right = LocalMusicReveal.current?.takeIf { cover != null && it !== owner }
+        SideEffect { owner?.motion?.color = color; right?.motion?.color = color }
+        val primarySurface = Modifier.islandMotion(owner, right, false).then(surface)
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             val player: @Composable () -> Unit = { primary(wide, compact, interactive) }
             if (glassCard) {
-                Card(modifier = Modifier.weight(1f).then(surface), cornerRadius = corner,
+                Card(modifier = Modifier.weight(1f).then(primarySurface), cornerRadius = corner,
                     colors = CardDefaults.defaultColors(color = color)) { player() }
             } else {
                 FloatingToolbar(
-                    modifier = Modifier.weight(1f).then(surface), color = color,
+                    modifier = Modifier.weight(1f).then(primarySurface), color = color,
                     cornerRadius = corner, outSidePadding = PaddingValues(0.dp),
                     shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
                     content = player,
@@ -154,7 +202,8 @@ internal class MiniDockContent(
             if (cover != null && fraction > 0f) {
                 Box(Modifier.width((height + 8.dp) * fraction).padding(start = 8.dp * fraction),
                     contentAlignment = Alignment.Center) {
-                    val circle = Modifier.requiredSize(height).graphicsLayer {
+                    val circle = Modifier.requiredSize(height).islandMotion(right, owner, true).graphicsLayer {
+                        translationX = (1f - fraction) * size.width * .5f
                         scaleX = fraction
                         scaleY = fraction
                         alpha = fraction
@@ -252,20 +301,16 @@ internal fun NbFloatingDock(
             }
             if (navigation == null) return@dock
             if (navigationHandlesSwipe) {
-                Box(Modifier.navigationMotion()) { navigation() }
+                Box(Modifier.navigationMotion(visible = navigationVisible, smooth = ui.smoothAnimations)) { navigation() }
                 return@dock
             }
-            val animate = ui.smoothAnimations
-            AnimatedVisibility(
-                visible = navigationVisible,
-                enter = if (animate) fadeIn() + expandVertically() else EnterTransition.None,
-                exit = if (animate) fadeOut() + shrinkVertically() else ExitTransition.None,
-            ) {
+            Box(Modifier.navigationMotion(visible = navigationVisible, smooth = ui.smoothAnimations)
+                .graphicsLayer { clip = true }) {
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
                 var swipe by remember { mutableFloatStateOf(0f) }
                 Box(
-                    Modifier.fillMaxWidth().navigationMotion().draggable(
+                    Modifier.fillMaxWidth().draggable(
                         state = rememberDraggableState { swipe += it },
                         orientation = Orientation.Horizontal,
                         enabled = navigationVisible && ui.currentTab in tabs && !ui.isPlayerOpen && ui.sheet == null,

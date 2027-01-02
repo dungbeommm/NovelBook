@@ -2,6 +2,13 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Modifier
@@ -46,7 +53,30 @@ internal fun playerSheetDragTarget(velocityY: Float, progress: Float, travel: Fl
     return if (distance >= minOf(56f * density, travel)) !originOpen else originOpen
 }
 
-internal class DockMotion {
+internal enum class PlayerInputOwner { MINI, FULL, NONE }
+
+internal fun playerSheetInputOwner(targetOpen: Boolean, dragging: Boolean, fromMini: Boolean,
+    progress: Float, ready: Boolean) = when {
+    dragging -> if (fromMini) PlayerInputOwner.MINI else PlayerInputOwner.FULL
+    !targetOpen && progress <= .2f -> PlayerInputOwner.MINI
+    ready || targetOpen && progress >= 1f -> PlayerInputOwner.FULL
+    else -> PlayerInputOwner.NONE
+}
+
+internal data class SheetSource(val panel: Rect, val cover: Rect?, val labels: Rect?, val round: Boolean)
+
+internal class PlayerSheetTransitionState {
+    var frozen by mutableStateOf<SheetSource?>(null)
+    var generation by mutableStateOf<RecordingGeneration?>(null)
+    var atFull by mutableStateOf(false)
+    var ready by mutableStateOf(false)
+    var opened by mutableStateOf(false)
+    var bar by mutableStateOf<(() -> Float)?>(null)
+    var material by mutableStateOf<(@Composable (Dp) -> Modifier)?>(null)
+    var color by mutableStateOf(androidx.compose.ui.graphics.Color.Transparent)
+    fun displayed() = if (ready) progress() else if (atFull) 1f else 0f
+
+    var miniSize by mutableStateOf(IntSize.Zero)
     var layer by mutableStateOf<GraphicsLayer?>(null)
     var target by mutableStateOf<Rect?>(null)
     var progress by mutableStateOf<() -> Float>({ 0f })
@@ -54,28 +84,40 @@ internal class DockMotion {
     var travel = 1f
 }
 
+internal fun PlayerRevealState.inputOwner() = playerSheetInputOwner(motion.opened, dragging,
+    !draggingClosed, motion.displayed(), motion.ready)
+
+internal fun playerSheetBarAlpha(p: Float) = 1f - easeOutCubic((p / .2f).coerceIn(0f, 1f))
+
 internal val LocalMusicReveal = staticCompositionLocalOf<PlayerRevealState?> { null }
 
 @Composable
-internal fun Modifier.navigationMotion(rail: Boolean = false): Modifier {
+internal fun Modifier.navigationMotion(rail: Boolean = false, visible: Boolean = true, smooth: Boolean = true): Modifier {
     val reader = LocalPlayerReveal.current
     val music = LocalMusicReveal.current
-    return layout { measurable, constraints ->
+    val transition = updateTransition(visible, label = "floatingBottomBar")
+    val offset by transition.animateFloat(
+        transitionSpec = { if (smooth) GlassMotion.springOf<Float>(.82f, .3f) else androidx.compose.animation.core.snap() },
+        label = "bottomBarOffset",
+    ) { if (it) 0f else 15f }
+    return zIndex(if (visible) 0f else -1f).layout { measurable, constraints ->
         val bar = measurable.measure(constraints)
-        layout(bar.width, bar.height) {
+        val fraction = (1f - offset / 15f).coerceIn(0f, 1f)
+        val reserved = (bar.height * fraction).roundToInt()
+        layout(bar.width, reserved) {
             val centerY = (coordinates?.positionInRoot()?.y ?: 0f) + bar.height / 2f
-            bar.placeWithLayer(0, 0) {
+            bar.placeRelativeWithLayer(0, reserved - bar.height) {
                 val active = music?.takeIf { it.fromDock && it.motion.progress() > 0f } ?: reader
-                val source = active?.dockBounds
+                val source = active?.motion?.frozen?.panel ?: active?.dockBounds
                 val target = active?.motion?.target
                 translationX = 0f
-                translationY = 0f
+                translationY = offset.dp.toPx()
                 if (active != null && active.fromDock && source != null && target != null) {
-                    val p = active.motion.progress()
+                    val p = active.motion.displayed()
                     when {
                         rail -> translationX = -size.width * p
                         centerY < target.center.y -> translationY = -size.height * p
-                        else -> translationY = playerNavigationOffset(source, target, p)
+                        else -> translationY += playerNavigationOffset(source, target, p)
                     }
                 }
             }
@@ -90,11 +132,19 @@ internal fun Modifier.captureMiniContent(reveal: PlayerRevealState?): Modifier {
     val layer = rememberGraphicsLayer()
     DisposableEffect(layer, reveal) {
         reveal.motion.layer = layer
-        onDispose { if (reveal.motion.layer === layer) reveal.motion.layer = null }
+        onDispose {
+            if (reveal.motion.layer === layer) {
+                reveal.motion.layer = null
+                reveal.motion.miniSize = IntSize.Zero
+            }
+        }
     }
     return drawWithContent {
+        val generation = reveal.motion.generation
         layer.record { this@drawWithContent.drawContent() }
-        if (!reveal.fromDock || reveal.motion.target == null || reveal.motion.progress() <= .001f) drawLayer(layer)
+        if (generation != null && layer.size.width > 0 && layer.size.height > 0) generation.miniRecorded = true
+        reveal.motion.miniSize = layer.size
+        drawLayer(layer)
     }
 }
 
@@ -102,17 +152,18 @@ internal fun Modifier.sheetHandoff(reveal: PlayerRevealState, panel: PlayerPanel
     host: Rect?, sharedCover: Boolean): Modifier {
     val source = panel.frame ?: return this
     if (host == null) return this
-    return graphicsLayer { alpha = playerSheetMiniContentAlpha(panel.progress()) }.drawWithContent {
-        val p = panel.progress()
+    return graphicsLayer { alpha = playerSheetMiniContentAlpha(reveal.motion.displayed()) }.drawWithContent {
+        val p = reveal.motion.displayed()
         val layer = reveal.motion.layer ?: return@drawWithContent
         if (p <= .001f || p >= .3f || layer.size.width == 0) return@drawWithContent
         val animated = sharedContainerRect(source, Rect(0f, 0f, size.width, size.height), p)
-        val art = reveal.dockCover?.translate(-host.topLeft)
-        val split = reveal.dockLabels?.right?.minus(host.left) ?: art?.right ?: source.right
+        val snapshot = reveal.motion.frozen
+        val art = (snapshot?.cover ?: reveal.dockCover)?.translate(-host.topLeft)
+        val split = (snapshot?.labels ?: reveal.dockLabels)?.right?.minus(host.left) ?: art?.right ?: source.right
         val buttons = Rect(split, source.top, source.right, source.bottom)
         val dx = sharedMiniPlayerControlsTranslationX(source, animated, buttons)
         translate(source.left, animated.top) {
-            if (reveal.roundDock) {
+            if (snapshot?.round ?: reveal.roundDock) {
                 if (!sharedCover) drawLayer(layer)
             } else {
                 val left = if (sharedCover && art != null) art.right - source.left else 0f

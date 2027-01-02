@@ -64,7 +64,10 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
-import com.novel.book.app.presentation.playerSheetContentAlpha
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.novel.book.app.presentation.LocalSheetRecording
+import com.novel.book.app.presentation.SheetPart
+import com.novel.book.app.presentation.recordSheet
 import com.novel.book.app.presentation.playerSheetDragTarget
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -171,7 +174,6 @@ internal fun PlayerScreen(
     actionBarBackdrop: Backdrop?,
     dockProgress: () -> Float = { 1f },
 ) {
-    val chrome = Modifier.graphicsLayer { alpha = playerSheetContentAlpha(dockProgress()) }
     val story = ui.activeStory ?: return
     val lyrics = ui.isKaraoke
     val pager = rememberPagerState(initialPage = if (lyrics) 1 else 0) { 2 }
@@ -223,18 +225,18 @@ internal fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.width(contentWidth).zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
                         PlayerTitle(vm, ui, story, Modifier.weight(1f), dockLabels, 0) { 0f }
-                        Row(chrome) {
+                        Row {
                             PlayerVoiceButton(vm)
                             PlayerLyricsToggle(vm, toggle)
                         }
                     }
-                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).width(contentWidth).then(chrome)) { page ->
+                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).width(contentWidth)) { page ->
                         if (page == 1) lines() else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                             notices()
                             ImmersivePlayerControls(vm, ui, toggle, compact = true, inLandscape = true)
                         }
                     }
-                    if (toggle) Box(chrome) { notices() }
+                    if (toggle) notices()
                 }
             }
         } else {
@@ -254,19 +256,19 @@ internal fun PlayerScreen(
                             layout(placeable.width + x, placeable.height) { placeable.placeRelative(x, 0) }
                         }, dockLabels, inset, progress)
                         if (!wide) HorizontalPager(state = pager,
-                            modifier = Modifier.fillMaxSize().padding(top = header).then(chrome)) { page ->
+                            modifier = Modifier.fillMaxSize().padding(top = header)) { page ->
                             if (page == 1) Box(Modifier.fillMaxSize().padding(horizontal = side)) { lines() }
                             else Box(Modifier.fillMaxSize().noGrayClick(onClick = vm::togglePlay))
                         }
                     }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = side).then(chrome)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = side)) {
                         notices()
                         ImmersivePlayerControls(vm, ui, toggle, compact, widePane = wide)
                     }
                 }
                 if (wide) {
                     Spacer(Modifier.width(landscapePlayerPaneSpacing(space)))
-                    Box(Modifier.width(landscapePlayerLyricsPaneWidth(space)).fillMaxHeight().then(chrome)) { lines() }
+                    Box(Modifier.width(landscapePlayerLyricsPaneWidth(space)).fillMaxHeight()) { lines() }
                 }
             }
         }
@@ -343,7 +345,11 @@ private fun AudioArtwork(
 ) {
     val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
     val ratio = if (vinyl) 1f else .74f
-    Box(modifier) {
+    val recording = LocalSheetRecording.current
+    val capture = if (!vinyl && recording != null) Modifier.onGloballyPositioned {
+        recording.artOrigin = recording.rootBounds(it).topLeft - recording.host.topLeft
+    }.recordSheet(SheetPart.ART) else Modifier
+    Box(modifier.then(capture)) {
         val placement = Modifier.layout { child, bounds ->
             val t = progress()
             val top = header.roundToPx()

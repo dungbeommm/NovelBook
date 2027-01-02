@@ -2,14 +2,44 @@ package com.novel.book.app.presentation
 
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
 import com.novel.book.app.presentation.components.miniDragAxis
 import com.novel.book.app.presentation.melox.sharedContainerRect
 import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerSheetMotionTest {
+    @Test fun recordingGenerationRejectsStaleOrPartialFrames() {
+        val portrait = IntSize(400, 800)
+        val landscape = IntSize(800, 400)
+        val old = RecordingGeneration(portrait)
+        val fresh = RecordingGeneration(landscape)
+        for (part in SheetPart.entries) old.mark(part, portrait)
+        assertTrue(old.ready(true))
+        fresh.mark(SheetPart.CONTENT, portrait)
+        fresh.mark(SheetPart.BACKGROUND, landscape)
+        assertFalse(fresh.ready(false))
+        fresh.mark(SheetPart.CONTENT, landscape)
+        assertTrue(fresh.ready(false))
+        fresh.mark(SheetPart.ART, IntSize.Zero)
+        assertFalse(fresh.ready(true))
+        fresh.mark(SheetPart.ART, IntSize(120, 190))
+        assertTrue(fresh.ready(true))
+    }
+
+    @Test fun dragKeepsItsInputOwnerUntilRelease() {
+        assertEquals(PlayerInputOwner.MINI, playerSheetInputOwner(true, true, true, .82f, true))
+        assertEquals(PlayerInputOwner.FULL, playerSheetInputOwner(false, true, false, .1f, true))
+        assertEquals(PlayerInputOwner.MINI, playerSheetInputOwner(false, false, false, .2f, true))
+        assertEquals(PlayerInputOwner.FULL, playerSheetInputOwner(false, false, false, .21f, true))
+        assertEquals(PlayerInputOwner.NONE, playerSheetInputOwner(true, false, false, .1f, false))
+        assertEquals(PlayerInputOwner.FULL, playerSheetInputOwner(true, false, false, 1f, false))
+    }
+
     @Test fun contentHandoff() {
         assertEquals(1f, playerSheetMiniContentAlpha(0f), .001f)
+        assertEquals(0f, playerSheetBarAlpha(.2f), .001f)
+        assertTrue(playerSheetMiniContentAlpha(.2f) > 0f)
         assertEquals(.125f, playerSheetMiniContentAlpha(.15f), .001f)
         assertEquals(0f, playerSheetMiniContentAlpha(.3f), .001f)
         assertEquals(0f, playerSheetContentAlpha(.1f), .001f)

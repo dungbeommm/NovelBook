@@ -17,14 +17,23 @@ import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun Modifier.miniBarProgress(fraction: () -> Float): Modifier {
+internal fun Modifier.miniBarProgress(corner: androidx.compose.ui.unit.Dp? = null, fraction: () -> Float): Modifier {
+    val reveal = com.novel.book.app.presentation.LocalPlayerReveal.current
+    if (corner == null && reveal != null) {
+        val current = androidx.compose.runtime.rememberUpdatedState(fraction)
+        androidx.compose.runtime.DisposableEffect(reveal) {
+            val read = { current.value() }
+            reveal.motion.bar = read
+            onDispose { if (reveal.motion.bar === read) reveal.motion.bar = null }
+        }
+    }
     val tint = MiuixTheme.colorScheme.primary
     val squircle = isSquircleEnabled()
     return drawWithCache {
         val height = 2.dp.toPx()
         val top = size.height - height
         val outline = Path().apply {
-            addSquircleRect(size.width, size.height, size.minDimension / 2, squircleEnabled = squircle)
+            addSquircleRect(size.width, size.height, corner?.toPx() ?: (size.minDimension / 2), squircleEnabled = squircle)
         }
         val slice = Path().apply { addRect(Rect(0f, top, size.width, top + .25f)) }
         val bounds = Path.combine(PathOperation.Intersect, outline, slice).getBounds()
