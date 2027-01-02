@@ -1,6 +1,10 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import com.novel.book.app.presentation.melox.sharedContainerRect
+import com.novel.book.app.presentation.melox.playerLayout
+import com.novel.book.app.presentation.melox.PlayerLayout
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
@@ -26,6 +30,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -41,8 +46,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -90,8 +93,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -112,7 +113,6 @@ import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.screens.AppUpdateState
 import com.novel.book.app.presentation.screens.LocalAppUpdateState
 import com.novel.book.app.presentation.screens.SettingsUpdateNotice
-import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteLinkDialog
@@ -136,7 +136,6 @@ import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
-import com.novel.book.app.presentation.screens.VinylPlatter
 import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.PlayerFlowTheme
@@ -223,11 +222,13 @@ internal suspend fun Animatable<Float, AnimationVector1D>.settlePlayer(
     }
 }
 
+internal val LocalDockRailFraction = staticCompositionLocalOf<() -> Float> { { 0f } }
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
 internal val LocalPlayerReveal = staticCompositionLocalOf<PlayerRevealState?> { null }
 
 internal class PlayerRevealState {
+    val motion = PlayerSheetTransitionState()
     var roundDock by mutableStateOf(false)
     var dockBounds by mutableStateOf<Rect?>(null)
     var dockCover by mutableStateOf<Rect?>(null)
@@ -282,36 +283,41 @@ internal fun ReaderNavigation(
         onPauseOrDispose {}
     }
     val audioStory = ui.activeStory?.takeIf { !it.isComic && !ui.isTextReader && ui.comicImages.isEmpty() }
-    val artwork = rememberPlayerBackdropArtwork(audioStory, ui.isPlayerOpen && audioStory != null)
+    val artwork = rememberPlayerBackdropArtwork(audioStory, audioStory != null)
     val canShowMusic = !videoExpanded && !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
         ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
     val song = vm.music.current
     val musicOpen = canShowMusic && vm.music.expanded && song != null
-    val musicArtwork = rememberMusicArtwork(song, musicOpen)
+    val musicArtwork = rememberMusicArtwork(song, song != null)
     val appDark = LocalUiStyleConfig.current.isDark
-    val flowMode = if (musicOpen) vm.music.appearance.colorMode else ui.dynamicFlowColorMode
-    val audioBackdropStyle = when {
-        !musicOpen -> ui.playerBackdropStyle
-        vm.music.appearance.cover == MusicCover.IMMERSIVE -> PlayerBackdropStyle.DYNAMIC_FLOW
-        else -> vm.music.musicBackdropStyle
+    val systemDark = rememberSystemNightMode()
+    val musicStyle = if (vm.music.appearance.cover == MusicCover.IMMERSIVE)
+        PlayerBackdropStyle.DYNAMIC_FLOW else vm.music.musicBackdropStyle
+    // Each panel outlives its "open" flag during a drag or spring settlement.
+    val audioDark = when {
+        audioStory == null -> null
+        ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> true
+        ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW -> ui.dynamicFlowColorMode.isDark(
+            systemDark, appDark, if (ui.dynamicFlowColorMode == DynamicFlowColorMode.ADAPTIVE)
+                remember(artwork) { artwork?.isDarkFlowArtwork() } else null)
+        else -> null
     }
-    val flowArtwork = if (musicOpen) musicArtwork?.bitmap else artwork
-    val hasAudioBackdrop = musicOpen || audioStory != null
-    val flowDark = if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
-        val artworkDark = if (flowMode == DynamicFlowColorMode.ADAPTIVE) {
-            if (musicOpen) rememberMusicArtworkDark(flowArtwork, vm.music.appearance)
-            else remember(flowArtwork) { flowArtwork?.isDarkFlowArtwork() }
-        } else null
-        val systemDark = if (flowMode == DynamicFlowColorMode.SYSTEM) {
-            rememberSystemNightMode()
-        } else appDark
-        flowMode.isDark(systemDark, appDark, artworkDark)
-    } else if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
+    val musicMode = vm.music.appearance.colorMode
+    val musicDark = when {
+        song == null -> null
+        musicStyle == PlayerBackdropStyle.BLURRED -> true
+        musicStyle == PlayerBackdropStyle.DYNAMIC_FLOW -> musicMode.isDark(
+            systemDark, appDark, if (musicMode == DynamicFlowColorMode.ADAPTIVE)
+                rememberMusicArtworkDark(musicArtwork?.bitmap, vm.music.appearance) else null)
+        else -> null
+    }
     val fullPlayerVisible = ui.isPlayerOpen && ui.standaloneSettingsRoute == null
+    val audioSheetDark = if (ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED) false else audioDark
+    val musicSheetDark = if (musicStyle == PlayerBackdropStyle.BLURRED) false else musicDark
     val playerSheetDark = when {
-        !fullPlayerVisible && !musicOpen -> null
-        hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.BLURRED -> false
-        else -> flowDark
+        musicOpen -> musicSheetDark
+        fullPlayerVisible -> audioSheetDark
+        else -> null
     }
     val videoDark = when {
         !videoStageVisible || !ui.videoUnlocked -> null
@@ -327,7 +333,7 @@ internal fun ReaderNavigation(
         else -> null
     }
     val barsDark = if (videoExpanded && ui.videoUnlocked) videoDark ?: appDark
-        else flowDark.takeIf { fullPlayerVisible || musicOpen } ?: appDark
+        else if (musicOpen) musicDark ?: appDark else audioDark.takeIf { fullPlayerVisible } ?: appDark
     LaunchedEffect(barsDark) {
         onSystemBarsDarkChange(barsDark)
     }
@@ -350,19 +356,29 @@ internal fun ReaderNavigation(
                         vm.readerNotices.collect { (message, isError) -> showMessage(message, isError) }
                     }
                 }
-                ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark,
+                ReaderNavigationContent(vm, ui, settingsNavigator, artwork, audioDark, audioSheetDark.takeIf { fullPlayerVisible },
                     videoBrowser, videoPlayback, videoExpanded, videoPip, videoFull,
                     videoArtwork, videoDark, supportsVideoPip, onVideoFullscreen, onVideoRotate, onVideoPip, videoReveal)
                 if (canShowMusic) {
                     SettingsUpdateNotice(updates)
-                    MusicPlayer(vm.music, ui, musicArtwork, flowDark, playerSheetDark)
+                    MusicPlayer(vm.music, ui, musicArtwork, musicDark, musicSheetDark)
                     vm.music.actionSong?.let { selected ->
                         PlayerFlowTheme(ui.colorMode, playerSheetDark) {
-                            MusicTrackActions(vm.music, selected) { category, group ->
+                            MusicTrackActions(vm.music, selected) { category, _ ->
                                 vm.music.expanded = false
                                 vm.music.query = ""
                                 vm.music.category = category
-                                vm.music.group = group
+                                val route = when (category) {
+                                    3 -> MusicDetailRoute.Folder(selected.folderPath())
+                                    1 -> MusicDetailRoute.Album(musicAlbumGroupKey(selected.album, selected.albumArtist))
+                                    2 -> groupMusicArtists(listOf(selected)).firstOrNull()?.let { MusicDetailRoute.Artist(it.key) }
+                                    else -> null
+                                }
+                                if (route != null) {
+                                    val stack = vm.music.detailRoutes
+                                    val existing = stack.indexOf(route)
+                                    vm.music.detailRoutes = if (existing >= 0) stack.take(existing + 1) else stack + route
+                                } else vm.music.detailRoutes = emptyList()
                                 vm.setTab(Tab.MUSIC)
                             }
                         }
@@ -419,9 +435,43 @@ private fun ReaderNavigationContent(
         VideoShelf.HISTORY -> historyFilmQuery
     }
     val musicList = rememberLazyListState()
+    val musicAlbumGrid = rememberLazyGridState()
+    val musicArtistList = rememberLazyListState()
     val musicHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
-        musicList.searchHeaderPosition(vm.music.category to vm.music.group)
+        val page = vm.music.category
+        when {
+            vm.music.browsingGroups && vm.music.category == 1 -> musicAlbumGrid.searchHeaderPosition(page)
+            vm.music.browsingGroups && vm.music.category == 2 -> musicArtistList.searchHeaderPosition(page)
+            else -> musicList.searchHeaderPosition(page)
+        }
     }
+    val musicDetailRoute = vm.music.detailRoutes.lastOrNull()
+    val musicDetailOpen = ui.currentTab == Tab.MUSIC && musicDetailRoute != null
+    var retainedMusicDetail by remember { mutableStateOf<MusicDetailRoute?>(null) }
+    SideEffect { if (musicDetailOpen) retainedMusicDetail = musicDetailRoute }
+    val musicDetailStates = rememberSaveableStateHolder()
+    fun musicDetailKey(route: MusicDetailRoute) =
+        when (route) {
+            is MusicDetailRoute.Album -> "album:" + route.key
+            is MusicDetailRoute.Artist -> "artist:" + route.key
+            is MusicDetailRoute.Folder -> "folder:" + route.key
+        }
+    var previousMusicStack by remember { mutableStateOf(emptyList<MusicDetailRoute>()) }
+    LaunchedEffect(vm.music.detailRoutes) {
+        val stack = vm.music.detailRoutes
+        (previousMusicStack - stack.toSet()).forEach { musicDetailStates.removeState(musicDetailKey(it)) }
+        previousMusicStack = stack
+    }
+    val closeMusicDetail: () -> Unit = {
+        vm.music.detailRoutes = vm.music.detailRoutes.dropLast(1)
+    }
+    val openMusicDetail: (MusicDetailRoute) -> Unit = { route ->
+        val stack = vm.music.detailRoutes
+        val existing = stack.indexOf(route)
+        vm.music.detailRoutes = if (existing >= 0) stack.take(existing + 1) else stack + route
+    }
+    var musicSearchRequested by rememberSaveable { mutableStateOf(false) }
+    var filmSearchRequested by rememberSaveable { mutableStateOf(false) }
     val filmScroll = if (ui.videoUnlocked) MiuixScrollBehavior() else null
     val filmSearchHeader = if (filmScroll != null) rememberReaderSearchHeader(filmScroll) {
         filmGrid.searchHeaderPosition(filmPage.shelf to filmPage.source)
@@ -430,11 +480,27 @@ private fun ReaderNavigationContent(
         filmPage.sources.isNotEmpty(), filmPage.library.saved.isNotEmpty(), filmPage.library.history.isNotEmpty())
     val filmFocusManager = LocalFocusManager.current
     val filmKeyboard = LocalSoftwareKeyboardController.current
-    val closeFilmSearch = {
-        if (filmSearchHeader?.isSearching == true) {
-            filmSearchHeader.close()
+    val closeMusicSearch: () -> Unit = {
+        musicSearchRequested = false
+        musicHeader.close()
+        vm.music.query = ""
+        filmFocusManager.clearFocus(force = true)
+        filmKeyboard?.hide()
+    }
+    fun closeFilmSearch(clearQuery: Boolean = true) {
+        val wasOpen = filmSearchRequested || filmSearchHeader?.isSearching == true
+        filmSearchRequested = false
+        if (wasOpen) {
+            filmSearchHeader?.close()
             filmFocusManager.clearFocus(force = true)
             filmKeyboard?.hide()
+        }
+        if (wasOpen && clearQuery) {
+            when (filmPage.shelf) {
+                VideoShelf.HOME -> if (filmPage.query.isNotEmpty()) videoBrowser.search("")
+                VideoShelf.SAVED -> savedFilmQuery = ""
+                VideoShelf.HISTORY -> historyFilmQuery = ""
+            }
         }
     }
     val updateFilmSearch: (String) -> Unit = { value ->
@@ -449,12 +515,33 @@ private fun ReaderNavigationContent(
     val filmDetailOpen = ui.videoUnlocked && ui.currentTab == Tab.VIDEO &&
         filmBrowserState.detailRoute != null && !ui.storyDetail.isOpen
     val filmSearchOpen = ui.currentTab == Tab.VIDEO && filmSearchAvailable &&
-        !filmDetailOpen && filmSearchHeader?.isSearching == true
+        !filmDetailOpen && filmSearchRequested
     var previousFilmShelf by remember { mutableStateOf(filmPage.shelf) }
     LaunchedEffect(ui.currentTab, filmPage.shelf, filmDetailOpen, filmSearchAvailable) {
-        val shelfChanged = previousFilmShelf != filmPage.shelf
+        val oldShelf = previousFilmShelf
+        val shelfChanged = oldShelf != filmPage.shelf
         previousFilmShelf = filmPage.shelf
-        if (ui.currentTab != Tab.VIDEO || filmDetailOpen || !filmSearchAvailable || shelfChanged) closeFilmSearch()
+        if (shelfChanged) {
+            closeFilmSearch(clearQuery = false)
+            // An inactive shelf must not retain an invisible filter.
+            savedFilmQuery = ""
+            historyFilmQuery = ""
+        } else if (ui.currentTab != Tab.VIDEO || !filmSearchAvailable) closeFilmSearch()
+        else if (filmDetailOpen) {
+            filmSearchHeader?.close()
+            filmFocusManager.clearFocus(force = true)
+            filmKeyboard?.hide()
+        }
+    }
+    LaunchedEffect(ui.currentTab, musicDetailOpen) {
+        if (ui.currentTab != Tab.MUSIC) {
+            if (musicSearchRequested) closeMusicSearch()
+            vm.music.detailRoutes = emptyList()
+        } else if (musicDetailOpen) {
+            musicHeader.close()
+            filmFocusManager.clearFocus(force = true)
+            filmKeyboard?.hide()
+        }
     }
     val tabs = LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked)
     // Adding the optional page must not reinterpret the current Settings page
@@ -475,7 +562,11 @@ private fun ReaderNavigationContent(
     val presentedSearch = readerDockSearchPresentation(
         activeTab = ui.currentTab, indicatedTab = tabs[selectedPage],
         filmSearchAvailable = filmSearchAvailable, filmSearchOpen = filmSearchOpen,
-    ).let { if (it.target == ReaderDockSearchTarget.MUSIC) it.copy(open = musicHeader.isSearching) else it }
+    ).let {
+        if (musicDetailOpen && it.target == ReaderDockSearchTarget.MUSIC ||
+            filmDetailOpen && it.target == ReaderDockSearchTarget.FILM) ReaderDockSearchPresentation(ReaderDockSearchTarget.NONE, false)
+        else if (it.target == ReaderDockSearchTarget.MUSIC) it.copy(open = musicSearchRequested) else it
+    }
     val searchEnabled = pagerSettled && presentedSearch.target != ReaderDockSearchTarget.NONE &&
         presentedSearch.target == readerDockSearchTarget(ui.currentTab, filmSearchAvailable)
     val currentDockClick by rememberUpdatedState<() -> Unit> {
@@ -490,12 +581,15 @@ private fun ReaderNavigationContent(
                 ReaderDockSearchTarget.STORY ->
                     if (actualTab == Tab.SEARCH) vm.goBack() else vm.setTab(Tab.SEARCH)
                 ReaderDockSearchTarget.FILM ->
-                    if (filmSearchHeader?.isSearching == true) closeFilmSearch() else filmSearchHeader?.open()
-                ReaderDockSearchTarget.MUSIC -> if (musicHeader.isSearching) {
-                    musicHeader.close()
-                    filmFocusManager.clearFocus(force = true)
-                    filmKeyboard?.hide()
-                } else musicHeader.open()
+                    if (filmSearchRequested) closeFilmSearch() else {
+                        filmSearchRequested = true
+                        filmSearchHeader?.open()
+                    }
+                ReaderDockSearchTarget.MUSIC ->
+                    if (musicSearchRequested) closeMusicSearch() else {
+                        musicSearchRequested = true
+                        musicHeader.open()
+                    }
                 ReaderDockSearchTarget.NONE -> Unit
             }
         }
@@ -533,7 +627,12 @@ private fun ReaderNavigationContent(
             // Selecting a root while global search is open closes that route
             // first; otherwise a later Back would reopen a stale search.
             if (vm.currentUi().currentTab == Tab.SEARCH) vm.goBack()
-            if (tab != Tab.VIDEO) closeFilmSearch()
+            if (tab != Tab.VIDEO) {
+                if (filmDetailOpen) videoBrowser.closeBrowserDetail()
+                closeFilmSearch()
+            }
+            if (tab != Tab.MUSIC && musicSearchRequested) closeMusicSearch()
+            if (tab != Tab.MUSIC) vm.music.detailRoutes = emptyList()
             if (vm.currentUi().currentTab != tab) {
                 // Two taps can return to the settled tab before tabIndex ever changes.
                 navigationTarget.intValue = if (!pager.isScrollInProgress && pager.settledPage == page) -1 else page
@@ -565,7 +664,8 @@ private fun ReaderNavigationContent(
         ui.isPlayerOpen -> BackPreviewTarget.PLAYER
         ui.storyDetail.isOpen -> BackPreviewTarget.DETAIL
         filmDetailOpen -> BackPreviewTarget.VIDEO_DETAIL
-        filmSearchOpen -> null
+        musicDetailOpen -> BackPreviewTarget.MUSIC_DETAIL
+        filmSearchOpen || musicSearchRequested -> null
         ui.currentTab == Tab.SEARCH -> BackPreviewTarget.SEARCH
         else -> null
     }
@@ -597,13 +697,14 @@ private fun ReaderNavigationContent(
     val dockSong = vm.music.current
     val miniContent: MiniDockContent? = when {
         !videoExpanded && musicDock == MusicDock.FULL ->
-            MiniDockContent { wide, compact, interactive -> MusicMini(vm.music, ui, wide, compact, interactive) }
+            MiniDockContent(owner = vm.music.reveal) { wide, compact, interactive -> MusicMini(vm.music, ui, wide, compact, interactive) }
         videoMiniVisible -> MiniDockContent { wide, compact, interactive ->
             VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive && !videoExpanded, expanded = videoExpanded,
                 openEpisodes = { videoEpisodesOpen = true })
         }
         owner == null || owner?.kind == MiniKind.FILM || videoExpanded || miniStory == null -> null
         else -> MiniDockContent(
+            owner = reveal,
             reading = miniStory.isComic || ui.isTextReader,
             music = if (musicDock == MusicDock.COVER && dockSong != null) { wide, interactive ->
                 MusicMini(vm.music, ui, wide, compact = false, interactive = interactive, roundSong = dockSong)
@@ -641,6 +742,12 @@ private fun ReaderNavigationContent(
                 selectedLibraryStoryId = null
             } else if (previewTarget == BackPreviewTarget.VIDEO_DETAIL) {
                 videoBrowser.closeBrowserDetail()
+            } else if (previewTarget == BackPreviewTarget.MUSIC_DETAIL) {
+                closeMusicDetail()
+            } else if (musicSearchRequested && ui.currentTab == Tab.MUSIC && !ui.isPlayerOpen &&
+                ui.sheet == null && !ui.pasteOpen && ui.standaloneSettingsRoute == null &&
+                ui.novelbook.exploreExt == null && !ui.storyDetail.isOpen) {
+                closeMusicSearch()
             } else if (filmSearchOpen && ui.sheet == null && !ui.pasteOpen &&
                 ui.standaloneSettingsRoute == null && ui.novelbook.exploreExt == null && !ui.isPlayerOpen &&
                 !ui.storyDetail.isOpen) {
@@ -671,6 +778,7 @@ private fun ReaderNavigationContent(
         when (target) {
             BackPreviewTarget.DETAIL -> vm.closeStoryDetail()
             BackPreviewTarget.VIDEO_DETAIL -> videoBrowser.closeBrowserDetail()
+            BackPreviewTarget.MUSIC_DETAIL -> closeMusicDetail()
             else -> vm.goBack()
         }
     }
@@ -742,7 +850,7 @@ private fun ReaderNavigationContent(
         },
     )
 
-    LaunchedEffect(previewTarget) {
+    LaunchedEffect(previewTarget, musicDetailRoute) {
         if (previewTarget != null && previewTarget == completedPreview) completedPreview = null
     }
     fun previewModifier(layer: BackPreviewTarget): Modifier = Modifier.graphicsLayer {
@@ -764,6 +872,7 @@ private fun ReaderNavigationContent(
     CompositionLocalProvider(
         LocalReaderBlurEnabled provides (ui.appBlur > 0 && !com.novel.book.app.engine.RenderRecovery.restricted),
         LocalPlayerReveal provides reveal,
+        LocalMusicReveal provides vm.music.reveal,
         LocalVideoReveal provides videoReveal,
     ) {
         ProvideReaderWallpaper(
@@ -816,11 +925,43 @@ private fun ReaderNavigationContent(
                             filmGrid = filmGrid,
                             musicHeader = musicHeader,
                             musicList = musicList,
+                            musicAlbumGrid = musicAlbumGrid,
+                            musicArtistList = musicArtistList,
+                            musicSearchOpen = musicSearchRequested,
+                            onCloseMusicSearch = closeMusicSearch,
+                            filmSearchOpen = filmSearchOpen,
+                            onCloseFilmSearch = { closeFilmSearch() },
                             filmSearchHeader = filmSearchHeader,
                             filmShelfQuery = filmShelfQuery,
                             onFilmSearchQuery = updateFilmSearch,
                             pagerSettled = pagerSettled,
                         )
+                    }
+                    AnimatedVisibility(
+                        visible = musicDetailOpen,
+                        enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
+                            else slideInHorizontally(pageSlideSpring) { width ->
+                                (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                            },
+                        exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
+                            else slideOutHorizontally(pageSlideSpring) { width ->
+                                (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                            },
+                    ) {
+                        val route = if (musicDetailOpen) musicDetailRoute else retainedMusicDetail
+                        if (route != null) {
+                            val stateKey = musicDetailKey(route)
+                            Box(Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.MUSIC_DETAIL)
+                                .then(previewModifier(BackPreviewTarget.MUSIC_DETAIL))) {
+                                musicDetailStates.SaveableStateProvider(stateKey) {
+                                    if (route is MusicDetailRoute.Folder) {
+                                        MusicFolderPage(vm.music, route.key, closeMusicDetail, openMusicDetail)
+                                    } else MusicLibraryDetailPage(vm.music, route, closeMusicDetail, ui.smoothAnimations,
+                                        onOpenAlbum = { openMusicDetail(MusicDetailRoute.Album(it)) },
+                                        onOpenArtist = { openMusicDetail(MusicDetailRoute.Artist(it)) })
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -886,19 +1027,18 @@ private fun ReaderNavigationContent(
             }
 
             CompositionLocalProvider(LocalReaderWallpaper provides null) {
-                PlayerFlowTheme(ui.colorMode, flowDark) {
-                    ReaderPlayerLayer(
-                        vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
-                        artwork = artwork,
-                        selectedSentenceIndex = playerSentenceSelection,
-                        onSelectSentence = { playerSentenceSelection = it },
-                        backProgress = {
-                            if (previewLayer == BackPreviewTarget.PLAYER) {
-                                playerBackTravel(localPreviewProgress ?: backPreview.value)
-                            } else null
-                        },
-                    )
-                }
+                ReaderPlayerLayer(
+                    vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
+                    flowDark = flowDark,
+                    artwork = artwork,
+                    selectedSentenceIndex = playerSentenceSelection,
+                    onSelectSentence = { playerSentenceSelection = it },
+                    backProgress = {
+                        if (previewLayer == BackPreviewTarget.PLAYER) {
+                            playerBackTravel(localPreviewProgress ?: backPreview.value)
+                        } else null
+                    },
+                )
             }
 
             AnimatedVisibility(
@@ -1009,7 +1149,7 @@ private fun ReaderNavigationContent(
     DeleteDialogModal(vm, ui)
 }
 
-private enum class BackPreviewTarget { SEARCH, DETAIL, VIDEO_DETAIL, STANDALONE_SETTINGS, PLAYER }
+private enum class BackPreviewTarget { SEARCH, DETAIL, VIDEO_DETAIL, MUSIC_DETAIL, STANDALONE_SETTINGS, PLAYER }
 
 
 @Composable
@@ -1020,7 +1160,7 @@ private fun ReaderTabs(
     pager: PagerState,
     navigationTarget: MutableIntState,
     settingsNavigator: NavController,
-    settingsRoot: @Composable (Modifier, Dp) -> Unit,
+    settingsRoot: @Composable (Modifier, Dp, LazyListState) -> Unit,
     searchPreview: Modifier,
     selectedLibraryStoryId: String?,
     onSelectLibraryStory: (String?) -> Unit,
@@ -1030,6 +1170,12 @@ private fun ReaderTabs(
     filmGrid: LazyGridState,
     musicHeader: ReaderSearchHeaderState,
     musicList: LazyListState,
+    musicAlbumGrid: LazyGridState,
+    musicArtistList: LazyListState,
+    musicSearchOpen: Boolean,
+    onCloseMusicSearch: () -> Unit,
+    filmSearchOpen: Boolean,
+    onCloseFilmSearch: () -> Unit,
     filmSearchHeader: ReaderSearchHeaderState?,
     filmShelfQuery: String?,
     onFilmSearchQuery: (String) -> Unit,
@@ -1045,6 +1191,26 @@ private fun ReaderTabs(
     var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     val openEpubPicker = rememberLibraryEpubPicker(vm)
     val headerTab = tabs[(navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage).coerceIn(tabs.indices)]
+    // Melox's independent alphabet-index padding records the expanded Music
+    // header even when the actual TopAppBar collapses with the content.
+    val viewport = LocalWindowInfo.current.containerSize
+    val wideLayout = useReaderWideLayout()
+    val musicIndexTopBarHeight = remember(musicHeader.scrollBehavior, wideLayout, LocalDensity.current, viewport) {
+        mutableIntStateOf(0)
+    }
+    // Melox TopBarScrollContent.kt reads the visible LazyLayout's actual
+    // canScrollBackward. Programmatic A-Z jumps do not dispatch nested scroll.
+    val musicContentScrolled by remember(vm.music, musicList, musicAlbumGrid, musicArtistList) {
+        derivedStateOf {
+            when {
+                vm.music.browsingGroups && vm.music.category == 1 -> musicAlbumGrid.canScrollBackward
+                vm.music.browsingGroups && vm.music.category == 2 -> musicArtistList.canScrollBackward
+                else -> musicList.canScrollBackward
+            }
+        }
+    }
+    // Filtering and restoring the list can change its position without nested scroll events.
+    val settingsList = rememberLazyListState()
     val hasGlassRail = LocalReaderNavigationRail.current != null
     val searchOpen = ui.currentTab == Tab.SEARCH
     LaunchedEffect(searchOpen) {
@@ -1056,8 +1222,8 @@ private fun ReaderTabs(
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && currentFilmState.detailRoute == null && ui.standaloneSettingsRoute == null &&
         ui.novelbook.exploreExt == null &&
         !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1) &&
-        !(ui.currentTab == Tab.VIDEO && filmSearchHeader?.isSearching == true) &&
-        !(ui.currentTab == Tab.MUSIC && musicHeader.isSearching)
+        !(ui.currentTab == Tab.VIDEO && filmSearchOpen) &&
+        !(ui.currentTab == Tab.MUSIC && (musicSearchOpen || vm.music.detailRoutes.isNotEmpty()))
     val selectedIndex by rememberUpdatedState(tabIndex)
     val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
@@ -1129,7 +1295,7 @@ private fun ReaderTabs(
                             Tab.HOME -> "Trang chủ"
                             Tab.LIBRARY -> "Thư viện"
                             Tab.SETTINGS -> "Cài đặt"
-                            Tab.MUSIC -> "Bài hát"
+                            Tab.MUSIC -> "Nhạc"
                             Tab.VIDEO -> "Phim"
                             Tab.SEARCH -> "Tìm kiếm"
                         },
@@ -1138,6 +1304,11 @@ private fun ReaderTabs(
                             filmSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
+                        contentScrolled = when {
+                            headerTab == Tab.MUSIC -> musicContentScrolled
+                            headerTab == Tab.SETTINGS && wideLayout -> settingsList.canScrollBackward
+                            else -> null
+                        },
                         actions = {
                             when (headerTab) {
                                 Tab.MUSIC -> MusicActions(vm.music)
@@ -1150,10 +1321,16 @@ private fun ReaderTabs(
                             if (headerTab == Tab.LIBRARY) {
                                 LibraryCategoryTabs(libraryCategory) { onSelectLibraryStory(null); libraryCategory = it }
                             } else if (headerTab == Tab.MUSIC) {
-                                MusicHeader(vm.music, musicHeader)
+                                MusicAlphabetIndexHeader(musicHeader.scrollBehavior, musicIndexTopBarHeight) {
+                                    MusicHeader(vm.music, musicHeader, musicSearchOpen, onCloseMusicSearch)
+                                }
                             } else if (headerTab == Tab.VIDEO) {
-                                VideoBrowseHeaderTabs(filmState, videoBrowser::shelf,
-                                    filmSearchHeader, filmShelfQuery, onFilmSearchQuery)
+                                VideoBrowseHeaderTabs(filmState, { shelf ->
+                                    if (shelf != filmState.shelf) {
+                                        onCloseFilmSearch()
+                                        videoBrowser.shelf(shelf)
+                                    }
+                                }, filmSearchHeader, filmShelfQuery, onFilmSearchQuery, searchOpen = filmSearchOpen, onCloseSearch = onCloseFilmSearch)
                             }
                         },
                     )
@@ -1164,7 +1341,8 @@ private fun ReaderTabs(
                         HorizontalPager(
                             state = pager,
                             modifier = Modifier.fillMaxSize().then(
-                                if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
+                                if (searchOpen || vm.music.detailRoutes.isNotEmpty() && ui.currentTab == Tab.MUSIC)
+                                    Modifier.clearAndSetSemantics {} else Modifier,
                             ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
                             userScrollEnabled = swipeEnabled && !crossAxis,
                             pageNestedScrollConnection = pageScrollConnection,
@@ -1181,14 +1359,23 @@ private fun ReaderTabs(
                                             abs(index - pager.currentPage - pager.currentPageOffsetFraction) >= 1f
                                         }
                                     }
-                                    remember(hidden) { Modifier.keepConstraintsWhile { hidden.value } }
+                                    remember(hidden, viewport) { Modifier.keepConstraintsWhile { hidden.value } }
                                 } else {
                                     Modifier
                                 }
-                                Box(constraintsModifier) {
+                                Box(Modifier.fillMaxSize().clipToBounds().then(constraintsModifier)) {
                                     val scrollBehavior = scrollBehaviors[index]
                                     when (tab) {
-                                        Tab.MUSIC -> MusicLibrary(vm.music, padding, musicHeader, musicList, ui.currentTab == Tab.MUSIC)
+                                        Tab.MUSIC -> {
+                                            val indexPadding = rememberMusicAlphabetIndexPadding(
+                                                padding,
+                                                musicIndexTopBarHeight.takeUnless { wideLayout },
+                                                LocalBottomBarInset.current,
+                                            )
+                                            CompositionLocalProvider(LocalMusicPageAlphabetIndexPadding provides indexPadding) {
+                                                MusicLibrary(vm.music, padding, musicHeader, musicList, musicAlbumGrid, musicArtistList, ui.currentTab == Tab.MUSIC, musicSearchOpen, onCloseMusicSearch)
+                                            }
+                                        }
                                         Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding,
                                             if (ui.videoUnlocked) currentFilmState.library.history else emptyList(),
                                         ) { videoPlayback.openEpisode(it.source, it.title.id, it.episode) }
@@ -1216,6 +1403,7 @@ private fun ReaderTabs(
                                             Modifier.fillMaxSize().consumeWindowInsets(padding)
                                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                                             padding.calculateTopPadding(),
+                                            settingsList,
                                         )
                                         Tab.SEARCH -> Unit
                                     }
@@ -1284,10 +1472,6 @@ internal fun interpolateBounds(from: Rect, to: Rect, fraction: Float): Rect = Re
     from.bottom + (to.bottom - from.bottom) * fraction,
 )
 
-private val MORPH_CORNER_SHAPES = Array(25) { step ->
-    RoundedCornerShape((step * 50 / 24).coerceIn(0, 50))
-}
-
 internal class PlayerPanelShape(private val bounds: Rect, private val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
@@ -1301,7 +1485,7 @@ internal fun androidx.compose.ui.graphics.GraphicsLayerScope.playerPanelMotion(
     if (frame != null && host != null && p < 0.999f) {
         val bounds = interpolateBounds(frame, Rect(0f, 0f, host.width, host.height), p)
         translationY = 0f
-        shape = PlayerPanelShape(bounds, 26.dp.toPx() * (1f - p))
+        shape = PlayerPanelShape(bounds, frame.height * .5f * (1f - p))
         clip = true
     } else {
         clip = false
@@ -1320,12 +1504,13 @@ internal fun rememberPlayerPanel(
     backProgress: () -> Float? = { null },
 ): PlayerPanelState {
     val host = viewport
-    val dock = reveal.dockBounds
+    val motion = reveal.motion
+    val dock = motion.frozen?.takeIf { motion.target == host }?.panel ?: reveal.dockBounds
     val frame = if (host != null && dock != null && reveal.fromDock) {
         Rect(dock.left - host.left, dock.top - host.top, dock.right - host.left, dock.bottom - host.top)
             .takeIf { it.width > 0f && it.height > 0f && it.top > 0f && it.top < host.height }
     } else null
-    val travel = (frame?.top ?: host?.height ?: 0f).coerceAtLeast(1f)
+    val travel = if (frame != null && host != null) maxOf(frame.top, host.height - frame.bottom, 1f) else (host?.height ?: 1f).coerceAtLeast(1f)
     val dragging = reveal.dragging
     val fraction = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open, dragging, reveal.released, ui.backPreviewStyle) {
@@ -1334,8 +1519,8 @@ internal fun rememberPlayerPanel(
         } else {
             var initialVelocity = 0f
             if (reveal.released) {
-                val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
-                val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount.coerceAtMost(0.999f)
+                val dragAmount = (reveal.dragDistance / travel).coerceIn(-1f, 1f)
+                val dragFraction = (reveal.motion.start + if (reveal.draggingClosed) -dragAmount else dragAmount).coerceIn(0f, 1f)
                 fraction.snapTo(dragFraction)
                 initialVelocity = (-reveal.releaseVelocityPx / travel).coerceIn(-8f, 8f)
                 reveal.releaseVelocityPx = 0f
@@ -1348,19 +1533,38 @@ internal fun rememberPlayerPanel(
                 }
             }
             val destination = if (open) 1f else 0f
-            fraction.settlePlayer(destination, initialVelocity, ui.backPreviewStyle, opening = open)
+            if (!ui.smoothAnimations) fraction.snapTo(destination)
+            else if (frame != null && ui.backPreviewStyle != BackPreviewStyle.OFF) {
+                fraction.animateTo(destination, spring(dampingRatio = 1f, stiffness = 360f,
+                    visibilityThreshold = .5f / (host?.height ?: travel).coerceAtLeast(1f)), initialVelocity = initialVelocity)
+            } else fraction.settlePlayer(destination, initialVelocity, ui.backPreviewStyle, opening = open)
         }
     }
     val currentBackProgress by rememberUpdatedState(backProgress)
-    val readProgress: () -> Float = {
+    val readProgress: () -> Float = remember(reveal, travel) { {
         reveal.backReleaseFraction
             ?: currentBackProgress()?.let { fraction.value * (1f - it.coerceIn(0f, 1f)) }
             ?: if (reveal.dragging || reveal.released) {
-                val amt = (reveal.dragDistance / travel).coerceIn(0f, 1f)
-                if (reveal.draggingClosed) 1f - amt else amt.coerceAtMost(0.999f)
+                val amt = (reveal.dragDistance / travel).coerceIn(-1f, 1f)
+                (reveal.motion.start + if (reveal.draggingClosed) -amt else amt).coerceIn(0f, 1f)
             } else {
                 fraction.value.coerceIn(0f, 1f)
             }
+    } }
+    SideEffect {
+        if (motion.target != host || !reveal.fromDock || open && !dragging && fraction.value >= .999f) motion.frozen = null
+        if (frame != null && reveal.fromDock && motion.frozen == null && dock != null && (dragging || fraction.value < .999f || !open)) {
+            motion.freeze(reveal)
+        }
+        if (!open && !dragging && fraction.value <= .001f && !reveal.released) {
+            motion.atFull = false
+            if (motion.generation == null) motion.ready = false
+        }
+        if (open || dragging) motion.prepared = true
+        motion.opened = open
+        reveal.motion.target = host
+        reveal.motion.progress = readProgress
+        reveal.motion.travel = travel
     }
     val layerVisible by remember(open, travel) {
         derivedStateOf { open || readProgress() > 0.001f }
@@ -1384,6 +1588,7 @@ private fun ReaderPlayerLayer(
     ui: UiState,
     reveal: PlayerRevealState,
     swipeBack: Modifier,
+    flowDark: Boolean?,
     artwork: Bitmap?,
     selectedSentenceIndex: Int?,
     onSelectSentence: (Int?) -> Unit,
@@ -1391,222 +1596,157 @@ private fun ReaderPlayerLayer(
 ) {
     val story = ui.activeStory
     val open = ui.isPlayerOpen && story != null
-    val widePlayer = useReaderWideLayout()
     var viewport by remember { mutableStateOf<Rect?>(null) }
-    var fullCover by remember(story?.id) { mutableStateOf<Rect?>(null) }
-    var fullLabels by remember(story?.id) { mutableStateOf<Rect?>(null) }
     val host = viewport
+    val safe = WindowInsets.safeDrawing
+    val direction = LocalLayoutDirection.current
+    val layout = with(LocalDensity.current) {
+        playerLayout(((host?.width ?: 0f) - safe.getLeft(this, direction) - safe.getRight(this, direction)).toDp(),
+            ((host?.height ?: 0f) - safe.getTop(this) - safe.getBottom(this)).toDp())
+    }
     val dock = reveal.dockBounds
     val panel = rememberPlayerPanel(host, reveal, open, ui, backProgress)
     val frame = panel.frame
-    val travel = panel.travel
-    val readProgress = panel.progress
     val layerVisible = panel.visible
-    val morphing = panel.morphing
-    Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
-        if (layerVisible && story != null) {
-            val panelModifier = Modifier.graphicsLayer {
-                playerPanelMotion(frame, host, readProgress(), travel)
-            }
+    val panelDark = if (layerVisible) panel.stableDark(flowDark, reveal, open) else flowDark
+    PlayerFlowTheme(ui.colorMode, panelDark) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
+            val residentAudio = reveal.motion.prepared && reveal.motion.layer != null &&
+                story?.isComic == false && !ui.isTextReader && ui.comicImages.isEmpty()
+            if ((layerVisible || residentAudio) && story != null) {
+                val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
+                val dockCover = reveal.motion.frozen?.cover ?: reveal.dockCover?.takeIf { dock?.contains(it.center) == true }
+                val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
+                val audioProgress: () -> Float = if (frame != null || !layerVisible) reveal.motion::displayed else ({ 1f })
+                // The karaoke action capsule samples the actual player background,
+                // not the wallpaper capture of the page underneath this player layer.
+                val capturePlayerBackdrop = open && (ui.isKaraoke || layout == PlayerLayout.WIDE_TWO_PANE) && !isReader &&
+                    selectedSentenceIndex?.let { it in ui.sentences.indices } == true &&
+                    ui.sheet == null && ui.standaloneSettingsRoute == null &&
+                    useGlassCards() && isRuntimeShaderSupported()
+                val playerActionBackdrop = if (capturePlayerBackdrop) {
+                    rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+                } else null
 
-            val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
-            val lyrics = ui.isKaraoke
-            val hasHeroOverlay = morphing && !isReader && !(widePlayer && lyrics) &&
-                reveal.dockCover?.let { dock?.contains(it.center) == true } == true
-            val hasLabelsOverlay = morphing && !isReader &&
-                reveal.dockLabels?.let { dock?.contains(it.center) == true } == true
-            val vinyl = !isReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
-            val fullCoverAlpha = if (hasHeroOverlay) 0f else 1f
-            val fullLabelAlpha = if (hasLabelsOverlay) 0f else 1f
-            // The karaoke action capsule samples the actual player background,
-            // not the wallpaper capture of the page underneath this player layer.
-            val capturePlayerBackdrop = open && lyrics && !isReader &&
-                selectedSentenceIndex?.let { it in ui.sentences.indices } == true &&
-                ui.sheet == null && ui.standaloneSettingsRoute == null &&
-                useGlassCards() && isRuntimeShaderSupported()
-            val playerActionBackdrop = if (capturePlayerBackdrop) {
-                rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
-            } else null
-
-            Box(
-                Modifier.fillMaxSize()
-                    .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
-                    .then(if (ui.isTextReader && ui.textSettings.paged) Modifier else swipeBack)
-                    .then(panelModifier),
-            ) {
-                if (isReader) {
-                    val colors = rememberPlayerBackdropColors(story)
-                    val backdrop = remember(colors) { Brush.verticalGradient(colors) }
-                    Box(Modifier.matchParentSize().background(backdrop))
-                } else {
-                    PlayerBackdrop(
-                        artwork = artwork,
-                        style = ui.playerBackdropStyle,
-                        animate = ui.smoothAnimations,
-                        flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
-                        modifier = Modifier.matchParentSize().then(
-                            if (playerActionBackdrop != null) Modifier.layerBackdrop(playerActionBackdrop) else Modifier,
-                        ),
-                    )
-                }
-                Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        val p = readProgress().coerceIn(0f, 1f)
-                        alpha = if (frame != null && host != null && p < 0.999f) {
-                            ((p - 0.18f) / 0.64f).coerceIn(0f, 1f)
+                PlayerSheetContentOverlay(reveal, panel, host, !isReader && !vinyl && dockCover != null, vinyl && !isReader, story.id) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
+                            .then(if (ui.isTextReader && ui.textSettings.paged) Modifier else swipeBack),
+                    ) {
+                        val backdropMotion = Modifier.matchParentSize().recordSheet(SheetPart.BACKGROUND)
+                        if (isReader) {
+                            val colors = rememberPlayerBackdropColors(story)
+                            val backdrop = remember(colors) { Brush.verticalGradient(colors) }
+                            Box(backdropMotion.background(backdrop))
                         } else {
-                            1f
+                            PlayerBackdrop(
+                                artwork = artwork,
+                                style = ui.playerBackdropStyle,
+                                animate = ui.smoothAnimations,
+                                flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
+                                modifier = backdropMotion.then(
+                                    if (playerActionBackdrop != null) Modifier.layerBackdrop(playerActionBackdrop) else Modifier,
+                                ),
+                            )
                         }
-                    },
-                ) {
-                    if (ui.isTextReader && !story.isComic) {
-                        TextReaderScreen(vm, ui)
-                    } else if (isReader) {
-                        ComicReaderScreen(vm, ui)
-                    } else {
-                        PlayerScreen(
-                            vm,
-                            ui,
-                            Modifier.onGloballyPositioned { fullCover = it.readerBounds() }
-                                .graphicsLayer { alpha = fullCoverAlpha },
-                            Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
-                                .graphicsLayer { alpha = fullLabelAlpha },
-                            Modifier.graphicsLayer { alpha = fullCoverAlpha },
-                            animateVinyl = open && !hasHeroOverlay && ui.standaloneSettingsRoute == null,
-                            selectedSentenceIndex = selectedSentenceIndex,
-                            onSelectSentence = onSelectSentence,
-                            actionBarBackdrop = playerActionBackdrop,
-                        )
+                        Box(Modifier.fillMaxSize().recordSheet(SheetPart.CONTENT)) {
+                            if (ui.isTextReader && !story.isComic) {
+                                TextReaderScreen(vm, ui)
+                            } else if (isReader) {
+                                ComicReaderScreen(vm, ui)
+                            } else {
+                                PlayerScreen(
+                                    vm,
+                                    ui,
+                                    if (vinyl) Modifier.graphicsLayer {
+                                        shape = androidx.compose.foundation.shape.CircleShape
+                                        clip = true
+                                    } else audioDockMotion(dockCover, audioProgress, recording = LocalSheetRecording.current,
+                                        landscape = layout != PlayerLayout.PORTRAIT, lyrics = ui.isKaraoke,
+                                        compact = ui.taskbarStyle == com.novel.book.app.model.TaskbarStyle.PILL_CD),
+                                    Modifier,
+                                    Modifier,
+                                    animateVinyl = layerVisible && ui.standaloneSettingsRoute == null,
+                                    dockProgress = audioProgress,
+                                    selectedSentenceIndex = selectedSentenceIndex,
+                                    onSelectSentence = onSelectSentence,
+                                    actionBarBackdrop = playerActionBackdrop,
+                                )
+                            }
+                        }
                     }
-                }
-                if ((hasHeroOverlay || hasLabelsOverlay) && host != null) {
-                    PlayerMorphOverlay(
-                        story = story,
-                        chapterTitle = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                        host = host,
-                        dockCover = if (hasHeroOverlay) reveal.dockCover else null,
-                        fullCover = fullCover,
-                        dockLabels = if (hasLabelsOverlay) reveal.dockLabels else null,
-                        fullLabels = fullLabels,
-                        lyrics = lyrics,
-                        vinyl = vinyl,
-                        readProgress = readProgress,
-                    )
                 }
             }
         }
     }
 }
 
+// Measure before placing the moving layer. Its own transform never feeds back into the next frame.
+internal fun audioCoverRadius(width: Float, height: Float, maxRadius: Float): Float =
+    minOf(maxRadius, minOf(width, height) * .16f)
+
+private class AudioCoverShape(val x: Float, val y: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+        Outline.Rounded(RoundRect(Rect(0f, 0f, size.width, size.height), CornerRadius(x, y)))
+}
+
+internal fun audioDockMotion(
+    dock: Rect?, progress: () -> Float, landscape: Boolean, lyrics: Boolean, compact: Boolean,
+    recording: SheetRecording? = null,
+) = Modifier.layout { measurable, constraints ->
+    val child = measurable.measure(constraints)
+    layout(child.width, child.height) {
+        val origin = coordinates?.positionInRoot()?.let { it.copy(y = it.y - (recording?.residentY ?: 0)) }
+        child.placeWithLayer(0, 0) {
+            val p = progress().coerceIn(0f, 1f)
+            if (size.minDimension <= 0f) return@placeWithLayer
+            transformOrigin = TransformOrigin(0f, 0f)
+            if (dock != null && !dock.isEmpty && origin != null) {
+                val full = recording?.target ?: Rect(origin, size).also { recording?.target = it }
+                val rect = if (lyrics) sharedContainerRect(dock, full, p)
+                    else sheetArtworkFrame(dock, full, p, landscape)
+                scaleX = rect.width / size.width
+                scaleY = rect.height / size.height
+                translationX = rect.left - origin.x
+                translationY = rect.top - origin.y
+            } else alpha = playerSheetContentAlpha(p)
+            val start = (if (compact) 8.dp else 6.dp).toPx()
+            val radius = start + (audioCoverRadius(size.width, size.height, 24.dp.toPx()) - start) * p
+            shape = AudioCoverShape(radius / scaleX, radius / scaleY)
+            clip = true
+            shadowElevation = 12.dp.toPx() * p
+        }
+    }
+}
+
+// Keep the chosen palette while dragging, reversing or settling to the dock.
+@Composable
+internal fun PlayerPanelState.stableDark(dark: Boolean?, reveal: PlayerRevealState, open: Boolean): Boolean? =
+    if (morphing || reveal.dragging || reveal.released || !open) remember { dark } else dark
+
 @Composable
 internal fun PlayerMorphOverlay(
-    story: com.novel.book.app.model.Story? = null,
-    song: Song? = null,
-    chapterTitle: String,
-    host: Rect,
-    dockCover: Rect?,
-    fullCover: Rect?,
-    dockLabels: Rect?,
-    fullLabels: Rect?,
-    lyrics: Boolean,
-    vinyl: Boolean,
-    roundDock: Boolean = false,
-    musicArt: MusicArt? = null,
+    song: Song, host: Rect, musicArt: MusicArt, source: Rect, target: Rect,
+    linear: Boolean, landscape: Boolean, roundDock: Boolean, startCorner: Float, endCorner: Float,
     readProgress: () -> Float,
 ) {
-    val density = LocalDensity.current
-    if (dockCover != null) {
-        val targetCover = fullCover ?: dockCover
-        val baseW = targetCover.width.coerceAtLeast(1f)
-        val baseH = targetCover.height.coerceAtLeast(1f)
-        if (vinyl) {
-            val baseDiameter = (baseW / 0.67f).coerceAtLeast(1f)
-            VinylPlatter(
-                Modifier
-                    .size(with(density) { baseDiameter.toDp() })
-                    .graphicsLayer {
-                        val p = readProgress().coerceIn(0f, 1f)
-                        val vf = ((p - 0.12f) / 0.78f).coerceIn(0f, 1f)
-                        val rect = interpolateBounds(dockCover, targetCover, p)
-                        val diameter = rect.width * (1f + (1f / 0.67f - 1f) * vf)
-                        val s = (diameter / baseDiameter).coerceAtLeast(0.01f)
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        translationX = rect.center.x - host.left - diameter / 2f
-                        translationY = rect.center.y - host.top - diameter / 2f
-                        scaleX = s
-                        scaleY = s
-                        alpha = vf
-                    },
-            )
+    // Refit the actual bitmap within the changing frame instead of stretching a square layer.
+    fun frame(p: Float) = if (linear) sharedContainerRect(source, target, p)
+        else sheetArtworkFrame(source, target, p, landscape)
+    MusicCoverFace(song, musicArt, Modifier.recordSheet(SheetPart.ART).layout { measurable, constraints ->
+        val rect = frame(readProgress())
+        val child = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(
+            rect.width.roundToInt().coerceAtLeast(1), rect.height.roundToInt().coerceAtLeast(1)))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            child.placeWithLayer((rect.left - host.left).roundToInt(), (rect.top - host.top).roundToInt()) {
+                val p = readProgress().coerceIn(0f, 1f)
+                val start = if (roundDock) minOf(source.width, source.height) / 2f else startCorner.dp.toPx()
+                val radius = if (musicArt.circle) size.minDimension / 2f else
+                    start + (endCorner.dp.toPx() - start) * p
+                shape = RoundedCornerShape(radius)
+                clip = true
+            }
         }
-        val coverModifier = Modifier
-                .size(with(density) { baseW.toDp() }, with(density) { baseH.toDp() })
-                .graphicsLayer {
-                    val p = readProgress().coerceIn(0f, 1f)
-                    val rect = interpolateBounds(dockCover, targetCover, p)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    translationX = rect.left - host.left
-                    translationY = rect.top - host.top
-                    scaleX = (rect.width / baseW).coerceAtLeast(0.01f)
-                    scaleY = (rect.height / baseH).coerceAtLeast(0.01f)
-                    val curMin = minOf(rect.width, rect.height).coerceAtLeast(1f)
-                    val cornerPx = if (musicArt?.circle == true) {
-                        curMin * .5f
-                    } else if (roundDock) {
-                        curMin * 0.5f * (1f - p) + 12.dp.toPx() * p
-                    } else if (vinyl) {
-                        val vf = ((p - 0.12f) / 0.78f).coerceIn(0f, 1f)
-                        val startPx = 6.dp.toPx()
-                        startPx + (curMin / 2f - startPx) * vf
-                    } else {
-                        if (song != null && lyrics) (8f + 4f * p).dp.toPx()
-                        else (6f + (if (song != null || lyrics) 6f else 18f) * p).dp.toPx()
-                    }
-                    val pct = (cornerPx / curMin * 100f).coerceIn(0f, 50f)
-                    val step = (pct / 50f * 24f).roundToInt().coerceIn(0, 24)
-                    shape = MORPH_CORNER_SHAPES[step]
-                    clip = true
-                }
-        if (song != null && musicArt != null) MusicCoverFace(song, musicArt, coverModifier)
-        else if (song != null) AlbumArt(song, coverModifier, 0.dp)
-        else CoverArt(requireNotNull(story), modifier = coverModifier, corner = 0.dp, sizeHintPx = 640)
-    }
-    if (dockLabels != null) {
-        val targetLabels = fullLabels ?: dockLabels
-        val baseW = targetLabels.width.coerceAtLeast(1f)
-        val baseH = targetLabels.height.coerceAtLeast(1f)
-        val typography = MiuixTheme.textStyles
-        Column(
-            Modifier
-                .width(with(density) { baseW.toDp() })
-                .graphicsLayer {
-                    val p = readProgress().coerceIn(0f, 1f)
-                    val rect = interpolateBounds(dockLabels, targetLabels, p)
-                    val s = (rect.height / baseH).coerceIn(0.62f, 1.15f)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    translationX = rect.left - host.left
-                    translationY = rect.top - host.top
-                    scaleX = s
-                    scaleY = s
-                }
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                song?.title ?: requireNotNull(story).title,
-                style = typography.title3,
-                color = MiuixTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                chapterTitle,
-                style = typography.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    })
 }

@@ -64,8 +64,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
-import kotlin.math.ceil
-import kotlin.math.max
 
 private val RE_CHAPTER_KEYED = Regex("(?:chuong|chapter|chap|ch|c)[-_.]?(\\d{1,6})")
 private val RE_CHAPTER_DIGITS = Regex("(\\d{1,6})(?!.*\\d)")
@@ -307,15 +305,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 hasAudioFocus = false
-                if (pcmActive) pcmEngine.setVolume(s.playerVolume * 0.3f)
+                if (pcmActive) pcmEngine.setVolume(0.3f)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (pcmActive) pcmEngine.setVolume(s.playerVolume * 0.3f)
+                if (pcmActive) pcmEngine.setVolume(0.3f)
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasAudioFocus = true
-                if (pcmActive) pcmEngine.setVolume(s.playerVolume)
+                if (pcmActive) pcmEngine.setVolume(1f)
             }
         }
     }
@@ -401,10 +399,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 miuixAppearance = p.miuixAppearance,
                 keepScreenAwake = p.keepScreenAwake,
                 autoOpenClipboardLink = p.autoOpenClipboardLink,
+                audioMiniProgress = p.audioMiniProgress,
                 playerSeekStyle = p.playerSeekStyle,
                 playerBackdropStyle = p.playerBackdropStyle,
                 dynamicFlowColorMode = p.dynamicFlowColorMode,
                 karaokeAutoScroll = p.karaokeAutoScroll,
+                audioLyrics = p.audioLyrics,
                 googleProfile = decodeGoogleProfile(p.googleProfileJson),
                 autoGoogleSignIn = p.autoGoogleSignIn,
                 browserAccounts = decodeBrowserAccounts(p.browserAccountsJson),
@@ -461,7 +461,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 store.unlockVideo()
                 _ui.update { it.copy(videoUnlocked = true) }
-                postReaderNotice("Đã mở khóa mục Phim")
             } catch (error: IOException) {
                 AppLogger.w("Settings", "Không lưu được trạng thái mở khóa Phim", error)
                 postReaderNotice("Không thể mở khóa Phim. Hãy thử lại.", true)
@@ -2370,7 +2369,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // thi cu play() tiep: speakFrom() o day se reset engine va tong hop
         // lai cac doan da co san trong hang doi.
         if (pcmActive && pcmEngine.hasAudio() && (!s.isBuffering || feedJob?.isActive == true)) {
-            pcmEngine.setVolume(s.playerVolume)
+            pcmEngine.setVolume(1f)
             pcmEngine.play()
             _ui.update { it.copy(isPlaying = true) }
             publishPlayback()
@@ -2711,7 +2710,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (index < 0 || index >= s.sentences.size) { onChapterEnd(); return }
         resetProgressClock(index)
         pcmEngine.setSpeed(s.speed.coerceIn(0.5f, 3.0f))
-        pcmEngine.setVolume(s.playerVolume)
+        pcmEngine.setVolume(1f)
         val alreadyCached = pcmCache.get(synthKey(index)) != null
         _ui.update {
             it.copy(
@@ -2955,7 +2954,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (pcmActive) {
             pcmEngine.pause()
             pcmEngine.reset()
-            pcmEngine.setVolume(s.playerVolume)
+            pcmEngine.setVolume(1f)
         }
         val detail = s.ttsFallbackReason
             ?: TtsManager.lastError?.takeIf { it.isNotBlank() }
@@ -3593,7 +3592,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // Bước 1: Dừng toàn bộ luồng đổi giọng/âm lượng cũ và dừng hẳn audio hiện tại.
         voiceSwitchJob?.cancel()
         voiceSwitchJob = null
-        if (pcmActive) pcmEngine.setVolume(s.playerVolume)
+        if (pcmActive) pcmEngine.setVolume(1f)
 
         val wasPlaying = s.isPlaying
         val chapter = chapterSig
@@ -3674,7 +3673,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 if (token != playToken || chapter != chapterSig || !s.isPlaying) return@withContext
                 _ui.update { it.copy(prefetchStatus = null, errorMessage = null) }
-                pcmEngine.setVolume(s.playerVolume)
+                pcmEngine.setVolume(1f)
                 speakFrom(targetIndex, reuseToken = token, fromAutoAdvance = true)
                 warmNeighborChapters()
             }
@@ -3892,16 +3891,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
     fun setKaraokeFont(px: Int) { _ui.update { it.copy(karaokeFontSize = px.coerceIn(14, 48)) }; persist() }
-    fun setPlayerVolume(value: Float) {
-        val volume = value.coerceIn(0f, 1f)
-        _ui.update { it.copy(playerVolume = volume) }
-        if (pcmActive) {
-                        val effective = if (sleepSeconds in 1..30) volume * sleepSeconds / 30f else volume
-            pcmEngine.setVolume(effective)
-        }
-        persist()
-    }
-
     fun setPlayerBlurLive(value: Int) {
         val v = value.coerceIn(0, 60)
         if (s.playerBlur == v) return
@@ -4055,6 +4044,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("uiStyle", s.uiStyle.id)
                 .put("taskbarStyle", s.taskbarStyle.id)
                 .put("amoledDark", s.amoledDark)
+                .put("audioMiniProgress", s.audioMiniProgress)
                 .put("playerSeekStyle", s.playerSeekStyle.id)
                 .put("playerBackdropStyle", s.playerBackdropStyle.id)
                 .put("dynamicFlowColorMode", s.dynamicFlowColorMode.id)
@@ -4090,6 +4080,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     uiStyle = if (set != null && set.has("uiStyle")) UiStyle.fromId(set.optString("uiStyle")) else cur.uiStyle,
                     taskbarStyle = if (set != null && set.has("taskbarStyle")) TaskbarStyle.fromId(set.optString("taskbarStyle")) else cur.taskbarStyle,
                     amoledDark = set?.optBoolean("amoledDark", cur.amoledDark) ?: cur.amoledDark,
+                    audioMiniProgress = set?.optBoolean("audioMiniProgress", cur.audioMiniProgress) ?: cur.audioMiniProgress,
                     playerSeekStyle = if (set != null && set.has("playerSeekStyle")) PlayerSeekStyle.fromId(set.optString("playerSeekStyle")) else cur.playerSeekStyle,
                     playerBackdropStyle = set?.optString("playerBackdropStyle", cur.playerBackdropStyle.id)
                         ?.let { PlayerBackdropStyle.fromId(it) } ?: cur.playerBackdropStyle,
@@ -4102,7 +4093,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             if (pcmActive) {
-                pcmEngine.setVolume(s.playerVolume)
+                pcmEngine.setVolume(1f)
                 pcmEngine.setSpeed(s.speed)
             }
             ReadingPreferences.update(s.contentLanguage, s.contentExtractionMode)
@@ -4124,12 +4115,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val minutes = ((seconds + 59) / 60).takeIf { it > 0 }
         stopAfterSentence = false; stopAfterChapter = false
         _ui.update { it.copy(sleepTimer = minutes, sleepMode = if (minutes == null) SleepMode.OFF else SleepMode.MINUTES) }
-        if (pcmActive) pcmEngine.setVolume(s.playerVolume)
+        if (pcmActive) pcmEngine.setVolume(1f)
         countdown.set(seconds) { left ->
-            if (left in 1..30 && pcmActive) pcmEngine.setVolume(s.playerVolume * left / 30f)
+            if (left in 1..30 && pcmActive) pcmEngine.setVolume(left / 30f)
             if (left == 0) {
                 pause()
-                if (pcmActive) pcmEngine.setVolume(s.playerVolume)
+                if (pcmActive) pcmEngine.setVolume(1f)
                 _ui.update { it.copy(sleepTimer = null, sleepMode = SleepMode.OFF) }
             } else if (s.sleepTimer != (left + 59) / 60) {
                 _ui.update { it.copy(sleepTimer = (left + 59) / 60) }
@@ -4140,7 +4131,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         countdown.cancel()
         stopAfterSentence=mode==SleepMode.END_SENTENCE;stopAfterChapter=mode==SleepMode.END_CHAPTER
         stopAfterSentenceAt=if(stopAfterSentence)s.activeSentenceIndex else -1
-        if(pcmActive)pcmEngine.setVolume(s.playerVolume)
+        if(pcmActive)pcmEngine.setVolume(1f)
         _ui.update{it.copy(sleepTimer=null,sleepMode=mode)}
     }
 

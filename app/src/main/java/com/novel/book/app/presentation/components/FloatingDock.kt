@@ -1,22 +1,26 @@
 package com.novel.book.app.presentation.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import com.novel.book.app.presentation.captureMiniContent
+import com.novel.book.app.presentation.navigationMotion
+import com.novel.book.app.presentation.LocalMusicReveal
+import com.novel.book.app.presentation.PlayerRevealState
+import com.novel.book.app.presentation.PlayerInputOwner
+import com.novel.book.app.presentation.inputOwner
+import com.novel.book.app.presentation.islandOffset
+import com.novel.book.app.presentation.playerSheetDragTarget
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +65,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -86,11 +94,11 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.opensMiniPlayer
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.comicChapterLabel
-import com.novel.book.app.presentation.readerBounds
+import com.novel.book.app.presentation.dockSourceBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
-import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.collectAsStateSafe
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -106,12 +114,51 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 internal val ReaderPageGutter = 16.dp
-@Composable
-internal fun readerMiniPlayerCorner(wide: Boolean): Dp =
-    (if (wide) 32.dp else 28.dp) * (LocalMiuixAppearance.current.tuning().corner / 100f)
 internal fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 
+@Composable
+private fun Modifier.islandMotion(self: PlayerRevealState?, other: PlayerRevealState?, right: Boolean): Modifier {
+    if (self == null) return this
+    // Measure outside the translated layer. A sibling sliding offscreen must never feed its
+    // translated coordinates back into either island's starting position.
+    val shell = rememberGraphicsLayer()
+    return layout { measurable, constraints ->
+        val child = measurable.measure(constraints)
+        layout(child.width, child.height) {
+            child.placeWithLayer(0, 0) {
+                val peer = other?.takeIf { it.fromDock }?.motion
+                val window = peer?.target
+                val source = peer?.frozen?.panel ?: other?.dockBounds
+                translationX = if (peer == null || window == null || source == null) 0f
+                    else islandOffset(source, window, peer.displayed(), right)
+            }
+        }
+    }.drawWithContent {
+        val motion = self.motion
+        if (!self.fromDock || motion.displayed() <= .001f) {
+            drawContent()
+        } else if (motion.generation != null && (motion.displayed() < .3f || !motion.ready)) {
+            // Refresh the inner row after a track change without painting a second capsule.
+            shell.record { this@drawWithContent.drawContent() }
+        }
+    }.pointerInput(self, other) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (!self.fromDock && other?.fromDock != true) self.motion.prepared = true
+            if ((self.fromDock && self.inputOwner() != PlayerInputOwner.MINI) ||
+                (other?.fromDock == true && other.motion.displayed() > 0f)) {
+                down.consume()
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }
+}
+
 internal class MiniDockContent(
+    private val owner: PlayerRevealState? = null,
     private val reading: Boolean = false,
     private val music: (@Composable (wide: Boolean, interactive: Boolean) -> Unit)? = null,
     private val primary: @Composable (Boolean, Boolean, Boolean) -> Unit,
@@ -120,7 +167,7 @@ internal class MiniDockContent(
     fun splitFraction(smooth: Boolean): Float {
         val target = if (music == null) 0f else 1f
         if (!smooth || !reading) return target
-        return animateFloatAsState(target, GlassMotion.navShowHide(), label = "musicDock").value.coerceIn(0f, 1f)
+        return animateFloatAsState(target, GlassMotion.springOf<Float>(.82f, .3f), label = "musicDock").value.coerceIn(0f, 1f)
     }
 
     @Composable
@@ -129,20 +176,23 @@ internal class MiniDockContent(
         interactive: Boolean, fraction: Float, fixed: Boolean,
     ) {
         val height = miniPlayerHeight(wide)
-        val corner = readerMiniPlayerCorner(wide)
+        val corner = height / 2
         val glassCard = fixed && useMiuixGlass()
         // Keep only the outgoing artwork until the spring settles. It cannot receive input.
         var outgoing by remember { mutableStateOf(music) }
         SideEffect { if (music != null || fraction == 0f) outgoing = music }
         val cover = music ?: outgoing
+        val right = LocalMusicReveal.current?.takeIf { cover != null && it !== owner }
+        SideEffect { owner?.motion?.color = color; right?.motion?.color = color }
+        val primarySurface = Modifier.islandMotion(owner, right, false).then(surface)
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             val player: @Composable () -> Unit = { primary(wide, compact, interactive) }
             if (glassCard) {
-                Card(modifier = Modifier.weight(1f).then(surface), cornerRadius = corner,
+                Card(modifier = Modifier.weight(1f).then(primarySurface), cornerRadius = corner,
                     colors = CardDefaults.defaultColors(color = color)) { player() }
             } else {
                 FloatingToolbar(
-                    modifier = Modifier.weight(1f).then(surface), color = color,
+                    modifier = Modifier.weight(1f).then(primarySurface), color = color,
                     cornerRadius = corner, outSidePadding = PaddingValues(0.dp),
                     shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
                     content = player,
@@ -151,7 +201,8 @@ internal class MiniDockContent(
             if (cover != null && fraction > 0f) {
                 Box(Modifier.width((height + 8.dp) * fraction).padding(start = 8.dp * fraction),
                     contentAlignment = Alignment.Center) {
-                    val circle = Modifier.requiredSize(height).graphicsLayer {
+                    val circle = Modifier.requiredSize(height).islandMotion(right, owner, true).graphicsLayer {
+                        translationX = (1f - fraction) * size.width * .5f
                         scaleX = fraction
                         scaleY = fraction
                         alpha = fraction
@@ -249,15 +300,11 @@ internal fun NbFloatingDock(
             }
             if (navigation == null) return@dock
             if (navigationHandlesSwipe) {
-                navigation()
+                Box(Modifier.navigationMotion(visible = navigationVisible, smooth = ui.smoothAnimations)) { navigation() }
                 return@dock
             }
-            val animate = ui.smoothAnimations
-            AnimatedVisibility(
-                visible = navigationVisible,
-                enter = if (animate) fadeIn() + expandVertically() else EnterTransition.None,
-                exit = if (animate) fadeOut() + shrinkVertically() else ExitTransition.None,
-            ) {
+            Box(Modifier.navigationMotion(visible = navigationVisible, smooth = ui.smoothAnimations)
+                .graphicsLayer { clip = true }) {
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
                 var swipe by remember { mutableFloatStateOf(0f) }
@@ -435,14 +482,13 @@ private fun Modifier.chapterSwipe(
                 }
             }
         }
-        detectHorizontalDragGestures(
+        detectMiniDrag(horizontal = true,
             onDragStart = {
                 swipe.rebound?.cancel()
                 origin = swipe.progress
                 distance = 0f
             },
-            onHorizontalDrag = { change, dx ->
-                change.consume()
+            onDelta = { dx ->
                 distance += if (rtl) -dx else dx
                 if (smooth) {
                     val allowed = if (distance > 0f) previousAllowed else nextAllowed
@@ -454,7 +500,7 @@ private fun Modifier.chapterSwipe(
                 }
             },
             onDragCancel = { release() },
-            onDragEnd = {
+            onDragEnd = { _ ->
                 release()
                 when {
                     distance <= -threshold && nextAllowed -> nextAction()
@@ -484,12 +530,18 @@ internal fun ReaderMiniPlayer(
         canGoBack = ui.miniPlayerHasChapter(story, previous = true),
         canGoForward = ui.miniPlayerHasChapter(story, previous = false),
         listLabel = "Danh sách chương", openList = { vm.openSheet("chapters") },
-        revealModifier = Modifier.swipeUpToOpen(interactive && !ui.isPlayerOpen,
+        revealModifier = Modifier.then(if (ui.audioMiniProgress && !story.isComic && !ui.isTextReader) {
+            val progress = vm.progressUi.collectAsStateSafe()
+            Modifier.miniBarProgress { progress.value.progress }
+        } else Modifier).swipeUpToOpen(interactive && !ui.isPlayerOpen,
             ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null, openPlayer),
         labelBounds = { reveal?.dockLabels = it },
         artwork = { modifier, height, corner ->
-            CoverArt(story, modifier = Modifier.size(height).onGloballyPositioned {
-                reveal?.dockCover = it.readerBounds()
+            val portrait = ui.playerSeekStyle != com.novel.book.app.model.PlayerSeekStyle.VINYL &&
+                !story.isComic && !ui.isTextReader
+            val scale = if (portrait) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop
+            CoverArt(story, contentScale = scale, modifier = Modifier.size(if (portrait) height * .74f else height, height).onGloballyPositioned {
+                reveal?.dockCover = it.dockSourceBounds()
                 if (compact) reveal?.dockLabels = null
             }.then(modifier), corner = corner, sizeHintPx = 128)
         },
@@ -556,7 +608,7 @@ internal fun ReaderSessionMiniPlayer(
             artwork(Modifier.graphicsLayer { translationX = swipe.progress * 4.dp.toPx() },
                 if (wide) 44.dp else 36.dp, 6.dp)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            Box(Modifier.weight(1f).onGloballyPositioned { labelBounds?.invoke(it.readerBounds()) }.clipToBounds(),
+            Box(Modifier.weight(1f).onGloballyPositioned { labelBounds?.invoke(it.dockSourceBounds()) }.clipToBounds(),
                 contentAlignment = Alignment.CenterStart) {
                 if (smooth) {
                     for (side in 0..1) {
@@ -623,49 +675,101 @@ private fun MiniPlayerMainAction(
 }
 
 /** The entire dock, including the artwork, is one vertical drag target for all four modes. */
+internal fun miniDragAxis(x: Float, y: Float, slop: Float): Orientation? {
+    val dx = kotlin.math.abs(x)
+    val dy = kotlin.math.abs(y)
+    return when {
+        dx > slop && dx > dy * 1.2f -> Orientation.Horizontal
+        dy > slop && dy > dx * 1.2f -> Orientation.Vertical
+        else -> null
+    }
+}
+
+// Both detectors see the same displacement. The losing axis retires until all fingers lift.
+private suspend fun PointerInputScope.detectMiniDrag(
+    horizontal: Boolean, onDragStart: () -> Unit, onDelta: (Float) -> Unit,
+    onDragCancel: () -> Unit, onDragEnd: (Float) -> Unit,
+) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    val tracker = VelocityTracker()
+    tracker.addPosition(down.uptimeMillis, down.position)
+    var locked = false
+    try {
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
+            if (change.isConsumed) break
+            if (!change.pressed) {
+                if (locked) {
+                    locked = false
+                    change.consume()
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    onDragEnd(tracker.calculateVelocity().y)
+                }
+                break
+            }
+            tracker.addPosition(change.uptimeMillis, change.position)
+            val delta = change.position - if (locked) change.previousPosition else down.position
+            var amount = if (horizontal) delta.x else delta.y
+            if (!locked) {
+                val axis = miniDragAxis(delta.x, delta.y, viewConfiguration.touchSlop) ?: continue
+                if ((axis == Orientation.Horizontal) != horizontal || (!horizontal && amount > 0f)) break
+                locked = true
+                onDragStart()
+                amount -= kotlin.math.sign(amount) * viewConfiguration.touchSlop
+            }
+            change.consume()
+            onDelta(amount)
+        }
+    } finally {
+        if (locked) onDragCancel()
+    }
+}
+
 @Composable
 internal fun Modifier.miniPlayerSwipeUp(
     enabled: Boolean,
+    sheet: com.novel.book.app.presentation.PlayerRevealState? = null,
     onStart: () -> Unit,
     onDistance: (Float) -> Unit,
     onRelease: (Boolean, Float) -> Unit,
 ): Modifier {
-    val threshold = with(LocalDensity.current) { 32.dp.toPx() }
-    val flickDistance = with(LocalDensity.current) { 10.dp.toPx() }
-    val flickSpeed = with(LocalDensity.current) { 600.dp.toPx() }
-    var distance by remember { mutableFloatStateOf(0f) }
     val start by rememberUpdatedState(onStart)
     val move by rememberUpdatedState(onDistance)
     val release by rememberUpdatedState(onRelease)
-    return draggable(
-        state = rememberDraggableState { delta ->
-            distance = (distance - delta).coerceAtLeast(0f)
-            move(distance)
-        },
-        orientation = Orientation.Vertical,
-        enabled = enabled,
-        onDragStarted = {
-            distance = 0f
-            start()
-        },
-        onDragStopped = { velocity ->
-            val open = opensMiniPlayer(distance, velocity, threshold, flickDistance, flickSpeed)
-            release(open, velocity)
-            distance = 0f
-        },
-    )
+    if (!enabled) return this
+    return pointerInput(sheet) {
+        var distance = 0f
+        detectMiniDrag(false, onDragStart = { distance = 0f; start() },
+            onDelta = { delta ->
+                val minimum = if (sheet?.dragging == true) -sheet.motion.start * sheet.motion.travel else 0f
+                distance = (distance - delta).coerceAtLeast(minimum)
+                move(distance)
+            },
+            onDragCancel = { release(false, 0f) },
+            onDragEnd = { velocity ->
+                val open = if (sheet != null && sheet.dragging) {
+                    val motion = sheet.motion
+                    playerSheetDragTarget(velocity, motion.progress(), motion.travel, false, density, motion.start)
+                } else opensMiniPlayer(distance, velocity, 32.dp.toPx(), 10.dp.toPx(), 600.dp.toPx())
+                release(open, velocity)
+            })
+    }
 }
 
 @Composable
 internal fun Modifier.swipeUpToOpen(interactive: Boolean, canPreview: Boolean, onOpen: () -> Unit): Modifier {
     val reveal = LocalPlayerReveal.current
     return onGloballyPositioned { coordinates ->
-        reveal?.dockBounds = coordinates.readerBounds()
-    }.miniPlayerSwipeUp(
+        reveal?.dockBounds = coordinates.dockSourceBounds()
+    }.captureMiniContent(reveal).miniPlayerSwipeUp(
+        sheet = reveal,
         enabled = interactive,
         onStart = {
             if (canPreview && reveal != null) {
+                reveal.motion.freeze(reveal)
                 reveal.fromDock = true
+                reveal.motion.start = reveal.motion.progress()
                 reveal.dragDistance = 0f
                 reveal.releaseVelocityPx = 0f
                 reveal.draggingClosed = false

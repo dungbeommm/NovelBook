@@ -35,7 +35,6 @@ import com.novel.book.app.presentation.components.ReaderWallpaperLayer
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import com.novel.book.app.presentation.components.rememberSessionVisibility
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.components.readerMiniPlayerCorner
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -53,9 +52,10 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.glassShadow
+import top.yukonga.miuix.kmp.material.edgeStroke
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -128,13 +128,33 @@ internal fun GlassReaderScaffold(
     val miniPlayerGlass = if (backdrop != null) {
         Modifier.glassPanel(
             backdrop = backdrop,
-            shape = GlassShape(readerMiniPlayerCorner(wide)),
+            shape = GlassNavigationBarDefaults.shape(),
             material = dockMaterial,
             shading = shadeMiuix,
             stroke = GlassNavigationBarDefaults.stroke(),
             shadow = GlassShadows.Float,
         )
     } else Modifier
+    val movingSurface: (@Composable (Dp, Float) -> Modifier)? = if (backdrop == null) null else { corner, p ->
+        val shape = top.yukonga.miuix.kmp.material.GlassShape(corner)
+        val highlight = playerSheetBarAlpha(p)
+        Modifier.glassShadow(shape, GlassShadows.Float, highlight)
+            .glassPanel(
+                backdrop = backdrop, shape = shape, material = dockMaterial,
+                shading = shadeMiuix, shadow = null, stroke = null,
+            )
+            .edgeStroke(shape, GlassNavigationBarDefaults.stroke(), 1f - p)
+    }
+    val readerMotion = LocalPlayerReveal.current?.motion
+    val musicMotion = LocalMusicReveal.current?.motion
+    androidx.compose.runtime.DisposableEffect(readerMotion, musicMotion, movingSurface) {
+        readerMotion?.material = movingSurface
+        musicMotion?.material = movingSurface
+        onDispose {
+            readerMotion?.material = null
+            musicMotion?.material = null
+        }
+    }
     val miniPlayerVisibility = rememberSessionVisibility(ui, dockVisible && miniContent != null)
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {
@@ -187,6 +207,7 @@ internal fun GlassReaderScaffold(
                     CompositionLocalProvider(
                         LocalBottomBarInset provides (bottomInset + sessionInset),
                         LocalReaderNavigationRail provides rail.takeIf { showRail },
+                        LocalDockRailFraction provides { if (showRail) rail.progress else 0f },
                         LocalReaderPageHorizontalInsets provides pageInsets.takeIf { wide },
                     ) {
                         // The page records a full-width backdrop before applying the rail and safe insets.
@@ -203,6 +224,7 @@ internal fun GlassReaderScaffold(
         }
         if (showRail) {
             GlassNavigationRail(
+                modifier = Modifier.navigationMotion(rail = true),
                 items = railItems,
                 secondaryItems = landscapeShortcuts,
                 selectedIndex = if (searchOpen && dockSearch.visible) navItems.size else selectedPage,

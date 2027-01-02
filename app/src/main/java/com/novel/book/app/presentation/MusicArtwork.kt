@@ -29,7 +29,7 @@ internal data class LoadedMusicArt(val mediaId: String, val bitmap: Bitmap?)
 internal fun rememberMusicArtwork(song: Song?, open: Boolean): LoadedMusicArt? {
     val context = LocalContext.current
     var published by remember { mutableStateOf<LoadedMusicArt?>(null) }
-    LaunchedEffect(song?.id, song?.artwork, open) {
+    LaunchedEffect(song?.id, song?.artwork, song?.metadataRevision, open) {
         if (song == null) {
             published = null
             return@LaunchedEffect
@@ -38,10 +38,12 @@ internal fun rememberMusicArtwork(song: Song?, open: Boolean): LoadedMusicArt? {
         val bitmap = withContext(Dispatchers.IO) {
             suspend fun decode(data: Any): Bitmap? {
                 val request = ImageRequest.Builder(context).data(data).size(1024)
-                    .allowHardware(false).build()
+                    .allowHardware(false).apply {
+                        if (song.metadataRevision > 0) memoryCacheKey("music-full-edit:${song.id}:${song.metadataRevision}:1024")
+                    }.build()
                 return (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap
             }
-            song.artwork.takeIf { it.isNotBlank() }?.let { decode(it) } ?: runCatching {
+            suspend fun embedded(): Bitmap? = runCatching {
                 val reader = MediaMetadataRetriever()
                 try {
                     reader.setDataSource(context, song.id.toUri())
@@ -50,6 +52,9 @@ internal fun rememberMusicArtwork(song: Song?, open: Boolean): LoadedMusicArt? {
                     reader.release()
                 }
             }.getOrNull()?.let { decode(it) }
+            if (song.metadataRevision > 0) embedded()
+                ?: song.artwork.takeIf { it.isNotBlank() }?.let { decode(it) }
+            else song.artwork.takeIf { it.isNotBlank() }?.let { decode(it) } ?: embedded()
         }
         published = LoadedMusicArt(song.id, bitmap)
     }

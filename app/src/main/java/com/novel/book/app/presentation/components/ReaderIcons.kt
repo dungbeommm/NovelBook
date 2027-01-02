@@ -106,9 +106,15 @@ import top.yukonga.miuix.kmp.icon.symbol.Speaker
 import top.yukonga.miuix.kmp.icon.symbol.VolumeHigh
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.CopyEditPoint
+import top.yukonga.miuix.kmp.icon.symbol.Album
 
 /** Static snapshots of Miuix Symbols for navigation and other ImageVector APIs. */
 internal object ReaderIcons {
+    val AddCircle by lazy { MiuixIcons.Symbol.AddCircle.toImageVector() }
+    val CopyEditPoint by lazy { MiuixIcons.Symbol.CopyEditPoint.toImageVector() }
+    val Album by lazy { MiuixIcons.Symbol.Album.toImageVector() }
     val ContactsFill by lazy { MiuixIcons.Symbol.ContactsFill.toImageVector() }
     val ThemeCategories by lazy { MiuixIcons.Symbol.ThemeCategories.toImageVector() }
     val MicFill by lazy { MiuixIcons.Symbol.MicFill.toImageVector() }
@@ -193,6 +199,7 @@ internal object ReaderIcons {
     val Phone by lazy { MiuixIcons.Symbol.Phone.toImageVector() }
     val Photos by lazy { MiuixIcons.Symbol.Photos.toImageVector() }
     val Play by lazy { MiuixIcons.Symbol.Play.toImageVector() }
+    val PlayFill get() = MusicPlay
     val VolumeHigh by lazy { MiuixIcons.Symbol.VolumeHigh.toImageVector() }
     val PlaybackSpeed by lazy { MiuixIcons.Symbol.PlaybackSpeed.toImageVector() }
     val PlaybackSpeedFill by lazy {

@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
@@ -23,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -32,21 +29,14 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.model.BrowserAccountSession
-import com.novel.book.app.model.DriveBackupEntry
-import com.novel.book.app.model.StorySourceType
-import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addBrowserAccount
 import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.removeBrowserAccount
-import com.novel.book.app.presentation.restoreLocalBackup
-import com.novel.book.app.presentation.saveLocalBackup
-import com.novel.book.app.presentation.setDriveAutoSync
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.toggleAutoGoogleSignIn
 import com.novel.book.app.presentation.toggleBrowserAccount
@@ -81,6 +71,7 @@ private val QUICK_WEB_DOMAINS = listOf(
 internal fun SettingsAccountPage(
     vm: PlayerViewModel,
     ui: UiState,
+    onOpenBackup: () -> Unit,
     onEditProfile: () -> Unit = {},
 ) {
     val cs = MiuixTheme.colorScheme
@@ -88,25 +79,12 @@ internal fun SettingsAccountPage(
     val profile = ui.googleProfile
     val signedIn = profile.signedIn
 
-    var localBackupsExpanded by remember { mutableStateOf(false) }
     var browserExpanded by remember { mutableStateOf(ui.browserAccounts.isNotEmpty()) }
     var addWebOpen by remember { mutableStateOf(false) }
-    var localBackupName by remember { mutableStateOf("NovelBook-backup.json") }
-    var pendingLocalConfirm by remember { mutableStateOf<Pair<String, DriveBackupEntry>?>(null) }
     var pendingRemoveWeb by remember { mutableStateOf<BrowserAccountSession?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
     val googleFlow = rememberGoogleAccountFlow(vm, ui) { msg -> feedback = msg }
-
-    val realStories = remember(ui.libraryItems) {
-        ui.libraryItems.filter { it.id != placeholderStory.id }
-    }
-    val epubCount = remember(realStories) {
-        realStories.count { it.sourceType == StorySourceType.EPUB || it.localBookId != null }
-    }
-    val localBackupBytes = remember(ui.driveBackups) {
-        ui.driveBackups.sumOf { it.sizeBytes.coerceAtLeast(0L) }
-    }
 
     val feedbackIsError = feedback?.let { msg ->
         msg.startsWith("Không", ignoreCase = true) ||
@@ -183,143 +161,12 @@ internal fun SettingsAccountPage(
             }
         }
 
-        // 2. Google Drive Cloud Sync Card (Separated cleanly from Local Backups)
-        item("acc_drive_sync") {
+        item("acc_backup_link") {
             SettingsPreferenceGroup {
-                BasicComponent(
-                    title = "Đồng bộ Google Drive",
-                    summary = when {
-                        !signedIn -> "Đăng nhập Google để bật sao lưu đám mây"
-                        ui.lastDriveSyncAt > 0L -> "Lần đồng bộ gần nhất · ${formatRelativeTime(ui.lastDriveSyncAt)}"
-                        else -> "Bấm Đồng bộ ngay để sao lưu lên Drive"
-                    },
-                )
-                SwitchPreference(
-                    title = "Tự động đồng bộ khi đăng nhập",
-                    summary = "Lưu bản sao mới nhất vào thư mục riêng của ứng dụng trên Drive",
-                    checked = ui.driveAutoSync,
-                    onCheckedChange = vm::setDriveAutoSync,
-                )
-
-                if (signedIn) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(
-                            text = if (googleFlow.isBusy) "Đang xử lý…" else "Đồng bộ ngay",
-                            onClick = googleFlow::syncDriveNow,
-                            enabled = !googleFlow.isBusy,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
-                        TextButton(
-                            text = "Khôi phục",
-                            onClick = googleFlow::requestRestoreConfirmation,
-                            enabled = !googleFlow.isBusy,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    ArrowPreference(
-                        title = "Đăng nhập Google",
-                        onClick = { googleFlow.pickAccount() },
-                    )
-                }
+                ArrowPreference(title = "Đồng bộ & sao lưu", summary = "Google Drive, bản sao lưu cục bộ và tệp JSON",
+                    onClick = onOpenBackup)
             }
         }
-
-        // 3. Local Device Backups Card (Collapsible, dedicated to local snapshots)
-        item("acc_local_backups") {
-            SettingsPreferenceGroup {
-                AccountExpandablePreference(
-                    title = "Sao lưu cục bộ trên máy",
-                    summary = "${ui.driveBackups.size} bản sao lưu · ${formatByteSize(localBackupBytes)} · $epubCount EPUB",
-                    expanded = localBackupsExpanded,
-                    onClick = { localBackupsExpanded = !localBackupsExpanded },
-                )
-
-                AnimatedVisibility(
-                    visible = localBackupsExpanded,
-                    enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
-                    exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextField(
-                                value = localBackupName,
-                                onValueChange = { localBackupName = it },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                label = "Tên bản sao lưu",
-                            )
-                            Button(
-                                onClick = {
-                                    feedback = vm.saveLocalBackup(
-                                        name = localBackupName.trim().takeIf { it.isNotBlank() },
-                                    )
-                                },
-                                modifier = Modifier.height(48.dp),
-                                colors = ButtonDefaults.buttonColorsPrimary(),
-                            ) {
-                                Icon(ReaderIcons.Save, null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Lưu", maxLines = 1)
-                            }
-                        }
-
-                        if (ui.driveBackups.isEmpty()) {
-                            Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-                                Text(
-                                    text = "Chưa có bản sao lưu cục bộ nào. Nhập tên rồi bấm \"Lưu\" để tạo bản chụp ngay trên máy.",
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = cs.onSurfaceVariantSummary,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ui.driveBackups.forEach { entry ->
-                                    BasicComponent(
-                                        title = entry.name,
-                                        summary = "${formatByteSize(entry.sizeBytes)} · ${formatRelativeTime(entry.updatedAt)}",
-                                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
-                                        endActions = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                TextButton(
-                                                    text = "Khôi phục",
-                                                    onClick = { pendingLocalConfirm = "restore" to entry },
-                                                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                                )
-                                                IconButton(onClick = { pendingLocalConfirm = "delete" to entry }) {
-                                                    Icon(
-                                                        ReaderIcons.Delete,
-                                                        contentDescription = "Xoá ${entry.name}",
-                                                        tint = cs.error,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Collapsible App Browser Sessions Card
         item("acc_browser") {
             SettingsPreferenceGroup {
                 AccountExpandablePreference(
@@ -395,32 +242,10 @@ internal fun SettingsAccountPage(
         }
     }
 
-    pendingLocalConfirm?.let { (action, entry) ->
-        val restore = action == "restore"
-        AccountConfirmationDialog(
-            show = true,
-            title = if (restore) "Khôi phục bản sao lưu?" else "Xoá bản sao lưu?",
-            summary = entry.name,
-            confirmLabel = if (restore) "Khôi phục" else "Xoá",
-            onDismiss = { pendingLocalConfirm = null },
-            onConfirm = {
-                pendingLocalConfirm = null
-                if (restore) {
-                    vm.restoreLocalBackup(entry.id) { feedback = it }
-                } else {
-                    vm.deleteLocalBackup(entry.id)
-                    feedback = "Đã xoá \"${entry.name}\""
-                }
-            },
-        )
-    }
-
     pendingRemoveWeb?.let { target ->
-        AccountConfirmationDialog(
-            show = true,
+        com.novel.book.app.presentation.ReaderDeleteDialog(
             title = "Xoá phiên đăng nhập?",
             summary = target.domain,
-            confirmLabel = "Xoá",
             onDismiss = { pendingRemoveWeb = null },
             onConfirm = {
                 pendingRemoveWeb = null

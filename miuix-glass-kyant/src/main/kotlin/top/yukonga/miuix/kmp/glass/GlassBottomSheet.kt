@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -199,9 +201,10 @@ fun GlassBottomSheet(
         return
     }
 
-    val sheetSurfaceBackdrop = if (blurActive) rememberLayerBackdrop() else null
-    var bodyCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val sheetSceneBackdrop = if (sheetSurfaceBackdrop != null) {
+    var headerSession by remember { mutableIntStateOf(0) }
+    val sheetSurfaceBackdrop = if (blurActive) key(headerSession) { rememberLayerBackdrop() } else null
+    var bodyCoordinates by remember(sheetSurfaceBackdrop) { mutableStateOf<LayoutCoordinates?>(null) }
+    val sheetSceneBackdrop = if (sheetSurfaceBackdrop != null) key(sheetSurfaceBackdrop) {
         rememberLayerBackdrop(
             onDrawUnderlay = {
                 val coords = bodyCoordinates?.takeIf { it.isAttached }
@@ -229,7 +232,6 @@ fun GlassBottomSheet(
             1f to Color.Transparent,
         )
     }
-    var headerSession by remember { mutableIntStateOf(0) }
     var isContentScrolled by remember(headerSession) { mutableStateOf(false) }
     val headerTransition = key(headerSession) {
         updateTransition(isContentScrolled, label = "glassBottomSheetHeaderFloat")
@@ -295,9 +297,15 @@ fun GlassBottomSheet(
     val bodyModifier: (@Composable (scrollOffset: () -> Float) -> Modifier)? =
         remember(sheetSceneBackdrop) {
             sheetSceneBackdrop?.let { sceneBackdrop ->
-                { _ ->
+                { scrollOffset ->
                     Modifier
                         .onGloballyPositioned { bodyCoordinates = it }
+                        .drawWithContent {
+                            // A nested scroll can move child layers without redrawing their
+                            // parent. Record a fresh, bounded scene at the new offset.
+                            if (scrollOffset() > 0f) clipRect { this@drawWithContent.drawContent() }
+                            else drawContent()
+                        }
                         .layerBackdrop(sceneBackdrop)
                 }
             }
@@ -329,6 +337,10 @@ fun GlassBottomSheet(
                             if (sheetSceneBackdrop != null) {
                                 @OptIn(InternalGraphicsResourceApi::class)
                                 Modifier
+                                    .drawWithContent {
+                                        // Invalidate the sampled band on motion within the same scrolled state.
+                                        if (bandActive && scrollOffset().isFinite()) drawContent()
+                                    }
                                     .progressiveTextureBlurBand(
                                         backdrop = sheetSceneBackdrop,
                                         shape = RectangleShape,

@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -143,8 +144,13 @@ internal object SettingsRoute {
     const val APPEARANCE_WALLPAPER = "appearance_wallpaper"
     const val APPEARANCE_ICON = "appearance_icon"
     const val APPEARANCE_FONT = "appearance_font"
-    const val APPEARANCE_LAYOUT = "appearance_layout"
+
     const val APPEARANCE_LAYOUT_DOCK = "appearance_layout_dock"
+    const val APPEARANCE_MUSIC = "appearance_music"
+    const val APPEARANCE_LYRICS = "appearance_lyrics"
+    const val APPEARANCE_COVER = "appearance_cover"
+    const val APPEARANCE_SONGS = "appearance_songs"
+    const val APPEARANCE_AUDIO = "appearance_audio"
     const val READER_VOICE = "reader_voice"
     const val VOICE_MODELS = "voice_models"
     const val VOICE_API = "voice_api"
@@ -175,7 +181,7 @@ private data class SettingsCategoryGroup(
 
 private val SETTINGS_CATEGORY_GROUPS = listOf(
     SettingsCategoryGroup(
-        title = "Giao diện và đọc truyện",
+        title = "Giao diện và giọng đọc",
         items = listOf(
             SettingsCategory(
                 SettingsRoute.APPEARANCE,
@@ -184,8 +190,8 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             ),
             SettingsCategory(
                 SettingsRoute.READER_VOICE,
-                "Trình đọc & giọng AI",
-                "Cỡ chữ lời truyện, nguồn giọng đọc và quy tắc phát âm",
+                "Giọng AI",
+                "Nguồn giọng, mô hình và quy tắc phát âm",
             ),
             SettingsCategory(
                 SettingsRoute.STATS,
@@ -257,17 +263,22 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
     SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động và độ mờ của hình nền"),
     SettingsCategory(SettingsRoute.APPEARANCE_ICON, "Biểu tượng ứng dụng", "Đổi icon trên màn hình chính"),
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Thanh phát thu nhỏ và tiến độ trên bìa thư viện"),
+
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Thanh phát thu nhỏ", "Kiểu cố định hoặc nổi cho truyện, nhạc và phim"),
+    SettingsCategory(SettingsRoute.APPEARANCE_MUSIC, "Giao diện phát nhạc", "Phổ âm thanh, tiến trình và màn hình"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LYRICS, "Giao diện lời bài hát", "Lời dưới bìa, trình phát thu nhỏ và nguồn lời"),
+    SettingsCategory(SettingsRoute.APPEARANCE_COVER, "Kiểu trang phát", "Ảnh bìa, nền và hiệu ứng lật"),
+    SettingsCategory(SettingsRoute.APPEARANCE_SONGS, "Danh sách bài hát", "Ảnh bìa trong danh sách"),
+    SettingsCategory(SettingsRoute.APPEARANCE_AUDIO, "Giao diện phát Audio", "Chuyển chương, cỡ chữ và cuộn theo lời đọc"),
     SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải mô hình giọng ngoại tuyến và nhân bản giọng"),
     SettingsCategory(SettingsRoute.VOICE_API, "Giọng tiện ích & nghe thử", "Tìm kiếm, nghe thử giọng tiện ích và hệ thống"),
     SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Thay cách đọc tên riêng, từ viết tắt và thuật ngữ"),
 )
 
 private val settingsSearchKeywords = mapOf(
-    SettingsRoute.APPEARANCE to "sáng tối amoled monet màu động blur kính rung phản hồi cử chỉ vuốt chéo trục aosp",
+    SettingsRoute.APPEARANCE to "bố cục tỷ lệ giao diện thứ tự thanh điều hướng tiến độ bìa màn hình tần số quét sáng tối amoled monet màu động blur kính rung phản hồi cử chỉ vuốt chéo trục aosp",
     SettingsRoute.APPEARANCE_STYLE to "frosted glass liquid glass kyant miuix kiểu kính vật liệu làm mờ thẻ độ đục",
-    SettingsRoute.READER_VOICE to "karaoke tts cỡ chữ tốc độ đọc giọng nói",
+    SettingsRoute.READER_VOICE to "tts mô hình giọng nói phát âm",
     SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt clipboard tự dán link hộp thoại dán liên kết sao chép",
     SettingsRoute.BACKUP to "json google drive xuất nhập dữ liệu",
     SettingsRoute.EXTENSIONS to "extension plugin nguồn truyện kho tiện ích zip",
@@ -275,12 +286,15 @@ private val settingsSearchKeywords = mapOf(
 )
 
 private fun parentRoute(route: String?): String? = when (route) {
-    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsRoute.APPEARANCE_LAYOUT
+    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsRoute.APPEARANCE
+    SettingsRoute.APPEARANCE_MUSIC -> SettingsRoute.APPEARANCE
+    SettingsRoute.APPEARANCE_LYRICS, SettingsRoute.APPEARANCE_COVER -> SettingsRoute.APPEARANCE_MUSIC
+    SettingsRoute.APPEARANCE_SONGS -> SettingsRoute.APPEARANCE
+    SettingsRoute.APPEARANCE_AUDIO -> SettingsRoute.APPEARANCE
     SettingsRoute.APPEARANCE_STYLE,
     SettingsRoute.APPEARANCE_FONT,
     SettingsRoute.APPEARANCE_ICON,
-    SettingsRoute.APPEARANCE_WALLPAPER,
-    SettingsRoute.APPEARANCE_LAYOUT -> SettingsRoute.APPEARANCE
+    SettingsRoute.APPEARANCE_WALLPAPER -> SettingsRoute.APPEARANCE
     SettingsRoute.ABOUT_CREDITS, SettingsRoute.ABOUT_ENVIRONMENT -> SettingsRoute.ABOUT
     SettingsRoute.EXTENSION_CATALOG -> SettingsRoute.EXTENSIONS
     SettingsRoute.VOICE_MODELS,
@@ -298,9 +312,14 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE_WALLPAPER -> "Hình nền ứng dụng"
     SettingsRoute.APPEARANCE_FONT -> "Phông chữ"
     SettingsRoute.APPEARANCE_ICON -> "Biểu tượng ứng dụng"
-    SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
+
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Thanh phát thu nhỏ"
-    SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
+    SettingsRoute.APPEARANCE_MUSIC -> "Giao diện phát nhạc"
+    SettingsRoute.APPEARANCE_LYRICS -> "Giao diện lời bài hát"
+    SettingsRoute.APPEARANCE_COVER -> "Kiểu trang phát"
+    SettingsRoute.APPEARANCE_SONGS -> "Danh sách bài hát"
+    SettingsRoute.APPEARANCE_AUDIO -> "Giao diện phát Audio"
+    SettingsRoute.READER_VOICE -> "Giọng AI"
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
     SettingsRoute.VOICE_API -> "Giọng tiện ích & nghe thử"
     SettingsRoute.PRONUNCIATION -> "Quy tắc phát âm"
@@ -325,7 +344,7 @@ internal fun SettingsScreen(
     navigator: NavController,
     standaloneRoot: String? = null,
     onRootDrawn: (() -> Unit)? = null,
-    rootContent: (@Composable (@Composable (Modifier, Dp) -> Unit) -> Unit)? = null,
+    rootContent: (@Composable (@Composable (Modifier, Dp, LazyListState) -> Unit) -> Unit)? = null,
 ) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
@@ -447,9 +466,10 @@ internal fun SettingsScreen(
             onRootDrawn = onRootDrawn,
         ) { route ->
             if (route == null && rootContent != null) {
-                rootContent { modifier, headerInset ->
+                rootContent { modifier, headerInset, listState ->
                     CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
                         SettingsRootPage(
+                            listState = listState,
                             modifier = modifier,
                             profile = ui.googleProfile,
                             onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
@@ -571,6 +591,7 @@ internal fun SettingsScreen(
                             onNavigate = navigateTo,
                         )
                         SettingsRoute.ACCOUNT -> SettingsAccountPage(
+                            onOpenBackup = { navigateTo(SettingsRoute.BACKUP) },
                             vm = vm,
                             ui = ui,
                             onEditProfile = { profilePopupOpen = true },
@@ -579,7 +600,7 @@ internal fun SettingsScreen(
                             vm = vm,
                             ui = ui,
                             onOpenStyle = { navigateTo(SettingsRoute.APPEARANCE_STYLE) },
-                            onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
+                            onNavigate = navigateTo,
                             onOpenFont = { navigateTo(SettingsRoute.APPEARANCE_FONT) },
                             onOpenIcon = { navigateTo(SettingsRoute.APPEARANCE_ICON) },
                             onOpenWallpaper = if (LocalReaderWallpaper.current != null) {
@@ -590,12 +611,12 @@ internal fun SettingsScreen(
                         SettingsRoute.APPEARANCE_WALLPAPER -> SettingsWallpaperPage()
                         SettingsRoute.APPEARANCE_FONT -> SettingsFontPage()
                         SettingsRoute.APPEARANCE_ICON -> SettingsAppIconPage()
-                        SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
-                            vm = vm,
-                            ui = ui,
-                            onNavigate = navigateTo,
-                        )
                         SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
+                        SettingsRoute.APPEARANCE_MUSIC -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_MUSIC, navigateTo = { navigateTo(it) })
+                        SettingsRoute.APPEARANCE_LYRICS -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_LYRICS, navigateTo = { navigateTo(it) })
+                        SettingsRoute.APPEARANCE_COVER -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_COVER, navigateTo = { navigateTo(it) })
+                        SettingsRoute.APPEARANCE_SONGS -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_SONGS, navigateTo = { navigateTo(it) })
+                        SettingsRoute.APPEARANCE_AUDIO -> PlaybackAppearancePage(vm, ui, SettingsRoute.APPEARANCE_AUDIO, navigateTo = { navigateTo(it) })
                         SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
                             vm = vm,
                             ui = ui,
@@ -772,6 +793,7 @@ private val settingsSearchIndex by lazy {
 @Composable
 private fun SettingsRootPage(
     modifier: Modifier,
+    listState: LazyListState = rememberLazyListState(),
     profile: GoogleProfile,
     onEditProfile: () -> Unit,
     onNavigate: (String) -> Unit,
@@ -796,9 +818,8 @@ private fun SettingsRootPage(
         query = ""
     }
     val wide = useReaderWideLayout()
-    val listState = rememberLazyListState()
     val minimumColumnWidth = SettingsMinColumnWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier) {
         val availableWidth = (maxWidth - SettingsOuterPadding * 2).coerceAtLeast(0.dp)
         val twoColumnWidth = minOf(availableWidth, SettingsTwoColumnMaxWidth)
         val twoColumns = wide && twoColumnWidth >= minimumColumnWidth * 2 + SettingsColumnGap
@@ -811,7 +832,7 @@ private fun SettingsRootPage(
         val groupRows = remember(twoColumns) { SETTINGS_CATEGORY_GROUPS.chunked(if (twoColumns) 2 else 1) }
         LazyColumn(
             state = listState,
-            modifier = modifier.imePadding(),
+            modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(
                 start = sidePadding,
                 top = LocalSettingsHeaderInset.current + 4.dp,

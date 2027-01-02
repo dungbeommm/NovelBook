@@ -3,7 +3,6 @@ package com.novel.book.app.presentation
 import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.UpdateCacheCleanup
 import android.webkit.CookieManager
-import android.webkit.WebStorage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -92,6 +91,11 @@ fun PlayerViewModel.setPlayerBackdropStyle(style: PlayerBackdropStyle) {
     persist()
 }
 
+fun PlayerViewModel.setAudioMiniProgress(enabled: Boolean) {
+    updateUiState { it.copy(audioMiniProgress = enabled) }
+    persist()
+}
+
 fun PlayerViewModel.setPlayerSeekStyle(style: PlayerSeekStyle) {
     updateUiState { it.copy(playerSeekStyle = style) }
     persist()
@@ -101,6 +105,11 @@ fun PlayerViewModel.setPitch(v: Float) {
     val safePitch = v.coerceIn(0.5f, 2.0f)
     updateUiState { it.copy(pitch = safePitch) }
     clearTtsAudioCachesForSettings()
+    persist()
+}
+
+internal fun PlayerViewModel.updateAudioLyrics(change: AudioLyricsStyle.() -> AudioLyricsStyle) {
+    updateUiState { it.copy(audioLyrics = it.audioLyrics.change()) }
     persist()
 }
 
@@ -434,6 +443,7 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("uiStyle", st.uiStyle.id)
                 .put("taskbarStyle", st.taskbarStyle.id)
                 .put("amoledDark", st.amoledDark)
+                .put("audioMiniProgress", st.audioMiniProgress)
                 .put("playerSeekStyle", st.playerSeekStyle.id)
                 .put("playerBackdropStyle", st.playerBackdropStyle.id)
                 .put("dynamicFlowColorMode", st.dynamicFlowColorMode.id)
@@ -618,7 +628,10 @@ fun PlayerViewModel.clearBrowserPrivacyData(
         runCatching { CookieManager.getInstance().flush() }
     }
     if (clearCache) {
-        runCatching { WebStorage.getInstance().deleteAllData() }
+        runCatching {
+            val view = android.webkit.WebView(ctx)
+            try { view.clearCache(true) } finally { view.destroy() }
+        }
         runCatching { File(ctx.cacheDir, "WebView").deleteRecursively() }
     }
     refreshStatsAndStorage()
@@ -784,12 +797,14 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             backPreviewStyle = BackPreviewStyle.MIUIX,
             miuixAppearance = MiuixAppearance(),
             keepScreenAwake = false,
+            audioMiniProgress = false,
             playerSeekStyle = PlayerSeekStyle.LINEAR,
             playerBackdropStyle = PlayerBackdropStyle.BLURRED,
             dynamicFlowColorMode = DynamicFlowColorMode.DARK,
             pitch = 1.0f,
             karaokeFontSize = 24,
             karaokeAutoScroll = true,
+            audioLyrics = AudioLyricsStyle(),
             contentLanguage = "AUTO",
             contentExtractionMode = "SMART",
         )

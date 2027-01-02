@@ -1,21 +1,22 @@
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.LyricsPlaybackControls
 import com.novel.book.app.presentation.components.readerPressClick
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.offset
+import com.novel.book.app.presentation.melox.*
+import kotlinx.coroutines.flow.drop
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -40,12 +41,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,11 +65,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.novel.book.app.presentation.LocalSheetRecording
+import com.novel.book.app.presentation.SheetPart
+import com.novel.book.app.presentation.recordSheet
+import com.novel.book.app.presentation.playerSheetDragTarget
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -90,7 +94,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
@@ -126,7 +129,6 @@ import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
-import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.rememberCoverSeedColor
@@ -173,13 +175,21 @@ internal fun PlayerScreen(
     selectedSentenceIndex: Int?,
     onSelectSentence: (Int?) -> Unit,
     actionBarBackdrop: Backdrop?,
+    dockProgress: () -> Float = { 1f },
 ) {
     val story = ui.activeStory ?: return
     val lyrics = ui.isKaraoke
-    val wide = useReaderWideLayout()
-    LaunchedEffect(lyrics, ui.isPlayerOpen, ui.sheet, ui.standaloneSettingsRoute) {
-        if (!lyrics || !ui.isPlayerOpen || ui.sheet != null || ui.standaloneSettingsRoute != null) {
-            onSelectSentence(null)
+    val pager = rememberPagerState(initialPage = if (lyrics) 1 else 0) { 2 }
+    val requested by rememberUpdatedState(lyrics)
+    LaunchedEffect(lyrics) {
+        val target = if (lyrics) 1 else 0
+        if (pager.settledPage != target) {
+            if (ui.smoothAnimations) pager.animateScrollToPage(target) else pager.scrollToPage(target)
+        }
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
+            if ((page == 1) != requested) vm.toggleKaraoke()
         }
     }
 
@@ -189,103 +199,82 @@ internal fun PlayerScreen(
             .statusBarsPadding().displayCutoutPadding().navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val compactControls = maxHeight < 620.dp
-        Column(
-            Modifier.widthIn(max = if (wide) 960.dp else 580.dp)
-                .fillMaxSize().padding(horizontal = if (wide) 16.dp else 24.dp),
-        ) {
-            if (wide) {
-                Row(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        PlayerPlaybackStatus(ui)
-                        AnimatedContent(
-                            targetState = lyrics,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            transitionSpec = {
-                                if (ui.smoothAnimations) fadeIn(tween(180)) togetherWith fadeOut(tween(130))
-                                else EnterTransition.None togetherWith ExitTransition.None
-                            },
-                            label = "landscapePlayerArtwork",
-                        ) { showLyrics ->
-                            if (showLyrics) {
-                                KaraokeLyricsList(
-                                    vm, ui, Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-                                    onActiveLineClick = vm::togglePlay,
-                                    selectedSentenceIndex = selectedSentenceIndex,
-                                    onSelectSentence = onSelectSentence,
-                                    actionBarBackdrop = actionBarBackdrop,
-                                )
-                            } else {
-                                PlayerModeContent(
-                                    vm, ui, story, false, Modifier.fillMaxSize(),
-                                    dockArtwork, dockLabels, dockPlatter, animateVinyl, showTitle = false,
-                                )
-                            }
+        val space = maxWidth
+        val layout = playerLayout(space, maxHeight)
+        val wide = layout == PlayerLayout.WIDE_TWO_PANE
+        val landscape = layout == PlayerLayout.COMPACT_LANDSCAPE
+        val compact = maxHeight < 620.dp
+        LaunchedEffect(lyrics, wide, ui.isPlayerOpen, ui.sheet, ui.standaloneSettingsRoute) {
+            if ((!wide && !lyrics) || !ui.isPlayerOpen || ui.sheet != null || ui.standaloneSettingsRoute != null)
+                onSelectSentence(null)
+        }
+        val lines: @Composable () -> Unit = {
+            KaraokeLyricsList(vm, ui, Modifier.fillMaxSize(), PaddingValues(top = 8.dp, bottom = 16.dp),
+                vm::togglePlay, selectedSentenceIndex, onSelectSentence, actionBarBackdrop)
+        }
+        val notices: @Composable () -> Unit = {
+            PlaybackStatusNotices(ui, vm::togglePlay)
+        }
+        val toggle = pager.currentPage == 1
+        if (landscape) {
+            val left = compactLandscapeArtworkPaneWidth(maxWidth)
+            val artSize = compactLandscapeArtworkSize(left, maxHeight)
+            val contentWidth = compactLandscapePaneContentWidth(maxWidth - left)
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(left).fillMaxHeight().zIndex(1f), contentAlignment = Alignment.Center) {
+                    AudioArtwork(vm, ui, story, dockArtwork, dockPlatter, animateVinyl, dockProgress, Modifier.size(artSize), 0.dp) { 0f }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.width(contentWidth).zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
+                        PlayerTitle(vm, ui, story, Modifier.weight(1f), dockLabels, 0) { 0f }
+                        Row {
+                            PlayerVoiceButton(vm)
+                            PlayerLyricsToggle(vm, toggle)
                         }
                     }
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                        val controlHeight = maxHeight
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .heightIn(min = controlHeight)
-                                .padding(top = 8.dp, bottom = 12.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels))
-                                    PlayerVoiceButton(vm)
-                                    PlayerLyricsToggle(vm, lyrics)
-                                }
-                                PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
-                            }
-                            ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls, inLandscape = true)
+                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).width(contentWidth)) { page ->
+                        if (page == 1) lines() else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            notices()
+                            ImmersivePlayerControls(vm, ui, toggle, compact = true, inLandscape = true)
                         }
+                    }
+                    if (toggle) notices()
+                }
+            }
+        } else {
+            val left = if (wide) landscapePlayerPlaybackPaneWidth(maxWidth) else minOf(maxWidth, 580.dp)
+            val progress = { if (wide) 0f else (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f) }
+            val header = if (compact) 56.dp else 72.dp
+            val inset = with(LocalDensity.current) { ((header - 8.dp) * .74f + 12.dp).roundToPx() }
+            Row(Modifier.fillMaxHeight(), horizontalArrangement = Arrangement.Center) {
+                val side = if (wide) 12.dp else 24.dp
+                Column(Modifier.width(left).fillMaxHeight().zIndex(1f)) {
+                    Box(Modifier.weight(1f).fillMaxWidth().zIndex(1f)) {
+                        AudioArtwork(vm, ui, story, dockArtwork, dockPlatter, animateVinyl, dockProgress,
+                            Modifier.fillMaxSize().padding(horizontal = side), header, progress)
+                        PlayerTitle(vm, ui, story, Modifier.fillMaxWidth().padding(horizontal = side).height(header).layout { child, constraints ->
+                            val x = (inset * progress()).roundToInt().coerceIn(0, constraints.maxWidth)
+                            val placeable = child.measure(constraints.offset(horizontal = -x))
+                            layout(placeable.width + x, placeable.height) { placeable.placeRelative(x, 0) }
+                        }, dockLabels, inset, progress)
+                        if (!wide) HorizontalPager(state = pager,
+                            modifier = Modifier.fillMaxSize().padding(top = header)) { page ->
+                            if (page == 1) Box(Modifier.fillMaxSize().padding(horizontal = side)) { lines() }
+                            else Box(Modifier.fillMaxSize().noGrayClick(onClick = vm::togglePlay))
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = side)) {
+                        notices()
+                        ImmersivePlayerControls(vm, ui, toggle, compact, widePane = wide)
                     }
                 }
-            } else {
-                PlayerPlaybackStatus(ui)
-                PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
-                PlayerModeTransition(
-                    vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(),
-                    dockArtwork, dockLabels, dockPlatter, animateVinyl,
-                    selectedSentenceIndex, onSelectSentence, actionBarBackdrop,
-                )
-                ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
+                if (wide) {
+                    Spacer(Modifier.width(landscapePlayerPaneSpacing(space)))
+                    Box(Modifier.width(landscapePlayerLyricsPaneWidth(space)).fillMaxHeight()) { lines() }
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun PlayerPlaybackStatus(ui: UiState) {
-    val status = when {
-        ui.isBuffering -> "Đang tải"
-        ui.isPlaying -> "Đang phát"
-        else -> "Đang tạm dừng"
-    }
-    Box(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            status,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            style = MiuixTheme.textStyles.title4,
-            color = MiuixTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -293,15 +282,18 @@ private fun PlayerPlaybackStatus(ui: UiState) {
 internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Modifier {
     val close by rememberUpdatedState(onClose)
     val reveal = LocalPlayerReveal.current
-    val threshold = with(LocalDensity.current) { 42.dp.toPx() }
-    val flickDistance = with(LocalDensity.current) { 12.dp.toPx() }
-    val flickSpeed = with(LocalDensity.current) { 600.dp.toPx() }
+    val density = LocalDensity.current.density
     var distance by remember { mutableFloatStateOf(0f) }
 
     fun move(delta: Float): Float {
         val previous = distance
-        distance = (previous + delta).coerceAtLeast(0f)
-        if (distance > 0f && reveal != null) {
+        val minimum = if (reveal?.dragging == true) (reveal.motion.start - 1f) * reveal.motion.travel else 0f
+        distance = (previous + delta).coerceAtLeast(minimum)
+        if (distance != 0f && reveal != null) {
+            if (!reveal.dragging) {
+                reveal.motion.freeze(reveal)
+                reveal.motion.start = reveal.motion.displayed()
+            }
             reveal.fromDock = reveal.dockBounds != null
             reveal.draggingClosed = true
             reveal.dragDistance = distance
@@ -314,7 +306,8 @@ internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Mod
     }
 
     fun finish(velocity: Float) {
-        if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) close()
+        if (reveal?.dragging == true && !playerSheetDragTarget(velocity, reveal.motion.progress(),
+                reveal.motion.travel, true, density, reveal.motion.start)) close()
         if (reveal?.draggingClosed == true && reveal.dragging) {
             reveal.releaseVelocityPx = velocity
             reveal.released = true
@@ -323,7 +316,7 @@ internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Mod
         distance = 0f
     }
 
-    val scrollConnection = remember(reveal, enabled, threshold, flickDistance, flickSpeed) {
+    val scrollConnection = remember(reveal, enabled, density) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
                 if (enabled && source == NestedScrollSource.UserInput && distance > 0f) {
@@ -351,162 +344,60 @@ internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Mod
     )
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+// A single artwork follows the pager; the dock measures the same node at either endpoint.
 @Composable
-private fun PlayerModeTransition(
-    vm: PlayerViewModel,
-    ui: UiState,
-    story: Story,
-    lyrics: Boolean,
-    modifier: Modifier,
-    dockArtwork: Modifier,
-    dockLabels: Modifier,
-    dockPlatter: Modifier,
-    animateVinyl: Boolean,
-    selectedSentenceIndex: Int?,
-    onSelectSentence: (Int?) -> Unit,
-    actionBarBackdrop: Backdrop?,
+private fun AudioArtwork(
+    vm: PlayerViewModel, ui: UiState, story: Story, dockArtwork: Modifier,
+    dockPlatter: Modifier, animateVinyl: Boolean, dockProgress: () -> Float, modifier: Modifier, header: Dp, progress: () -> Float,
 ) {
-    if (!ui.smoothAnimations) {
-        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork, dockLabels, dockPlatter, animateVinyl,
-            selectedSentenceIndex = selectedSentenceIndex, onSelectSentence = onSelectSentence,
-            actionBarBackdrop = actionBarBackdrop)
-        return
-    }
-
-    SharedTransitionLayout(modifier) {
-        val sharedScope = this
-        AnimatedContent(
-            targetState = lyrics,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = { fadeIn(tween(230, delayMillis = 40)) togetherWith fadeOut(tween(150)) },
-            label = "playerCoverAndLyrics",
-        ) { showLyrics ->
-            val visibility = this
-            with(sharedScope) {
-                val artwork = Modifier.sharedBounds(
-                    rememberSharedContentState("player-cover-${story.id}"),
-                    animatedVisibilityScope = visibility,
-                    zIndexInOverlay = 1f,
-                )
-                val title = Modifier.sharedBounds(
-                    rememberSharedContentState("player-title-${story.id}"),
-                    animatedVisibilityScope = visibility,
-                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-                )
-                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title.then(dockLabels), dockPlatter, animateVinyl,
-                    selectedSentenceIndex = selectedSentenceIndex, onSelectSentence = onSelectSentence,
-                    actionBarBackdrop = actionBarBackdrop)
-            }
+    val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
+    val ratio = if (vinyl) 1f else .74f
+    val recording = LocalSheetRecording.current
+    val capture = if (!vinyl && recording != null) Modifier.onGloballyPositioned {
+        recording.artOrigin = recording.rootBounds(it).topLeft - recording.host.topLeft
+    }.recordSheet(SheetPart.ART) else Modifier
+    Box(modifier.then(capture)) {
+        val placement = Modifier.layout { child, bounds ->
+            val t = progress()
+            val top = header.roundToPx()
+            val room = (bounds.maxHeight - top).coerceAtLeast(0)
+            val width = minOf(bounds.maxWidth * .92f, (room - 16.dp.toPx()).coerceAtLeast(0f) * ratio,
+                (if (vinyl) 390.dp else 320.dp).toPx())
+            val small = (top - 8.dp.toPx()).coerceAtLeast(0f) * .74f
+            val w = (width + (small - width) * t).roundToInt()
+            val h = (w / ratio).roundToInt()
+            val content = child.measure(Constraints.fixed(w, h))
+            val x = ((bounds.maxWidth - w) * .5f * (1f - t)).roundToInt()
+            val y = ((top + room * .5f) * (1f - t) + top * .5f * t - h * .5f).roundToInt()
+            layout(bounds.maxWidth, bounds.maxHeight) { content.placeRelative(x, y) }
         }
-    }
-}
-
-@Composable
-private fun PlayerModeContent(
-    vm: PlayerViewModel,
-    ui: UiState,
-    story: Story,
-    lyrics: Boolean,
-    modifier: Modifier,
-    sharedArtwork: Modifier,
-    sharedTitle: Modifier,
-    platterModifier: Modifier,
-    animateVinyl: Boolean,
-    showTitle: Boolean = true,
-    selectedSentenceIndex: Int? = null,
-    onSelectSentence: (Int?) -> Unit = {},
-    actionBarBackdrop: Backdrop? = null,
-) {
-    Column(modifier) {
-        if (lyrics) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                CoverArt(
-                    story,
-                    modifier = Modifier.size(56.dp).then(sharedArtwork).clip(nbControlShape(12.dp))
-                        .readerPressClick { vm.openStoryDetail(story) },
-                    corner = 12.dp,
-                    sizeHintPx = 640,
-                )
-                PlayerTitle(vm, ui, story, Modifier.weight(1f).then(sharedTitle))
-            }
-            KaraokeLyricsList(
-                vm = vm,
-                ui = ui,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-                onActiveLineClick = vm::togglePlay,
-                selectedSentenceIndex = selectedSentenceIndex,
-                onSelectSentence = onSelectSentence,
-                actionBarBackdrop = actionBarBackdrop,
-            )
+        val click = { if (progress() > .5f) vm.openStoryDetail(story) else vm.togglePlay() }
+        if (vinyl) {
+            VinylDiscArtwork(story, animateVinyl && ui.isPlaying && ui.smoothAnimations, dockArtwork,
+                dockPlatter, dockProgress, placement.readerPressClick { click() })
         } else {
-            val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
-            BoxWithConstraints(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                val artWidth = minOf(
-                    maxWidth * 0.92f,
-                    maxHeight * if (vinyl) 1f else 0.74f,
-                    if (vinyl) 390.dp else 320.dp,
-                )
-                if (artWidth > 0.dp) {
-                    if (vinyl) {
-                        VinylDiscArtwork(
-                            story = story,
-                            isRotating = animateVinyl && ui.isPlaying && ui.smoothAnimations,
-                            sharedArtwork = sharedArtwork,
-                            platterModifier = platterModifier,
-                            modifier = Modifier.size(artWidth).readerPressClick(onClick = vm::togglePlay),
-                        )
-                    } else {
-                        val shape = nbControlShape(24.dp)
-                        CoverArt(
-                            story,
-                            modifier = Modifier.size(artWidth, artWidth / 0.74f).then(sharedArtwork)
-                                .shadow(12.dp, shape).clip(shape).readerPressClick(onClick = vm::togglePlay),
-                            corner = 24.dp,
-                            sizeHintPx = 640,
-                        )
-                    }
-                }
-            }
-            if (showTitle) {
-                PlayerTitle(
-                    vm, ui, story,
-                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).then(sharedTitle),
-                )
-            }
+            CoverArt(story, modifier = placement.then(dockArtwork)
+                .readerPressClick { click() }, corner = 0.dp, sizeHintPx = 640,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit)
         }
     }
 }
 
 @Composable
-private fun PlayerTitle(vm: PlayerViewModel, ui: UiState, story: Story, modifier: Modifier) {
-    Column(
-        modifier.readerPressClick { vm.openStoryDetail(story) },
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Text(
-            story.title,
-            style = MiuixTheme.textStyles.title3,
-            color = MiuixTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+private fun PlayerTitle(
+    vm: PlayerViewModel, ui: UiState, story: Story, modifier: Modifier,
+    dockLabels: Modifier, inset: Int, progress: () -> Float,
+) {
+    @Composable
+    fun label() = Modifier.fillMaxWidth().playerHeaderMarquee(ui.smoothAnimations) { width, text ->
+        playerLyricsHeaderTextOffset(width, text, inset, progress(), 1f)
+    }
+    Box(modifier.readerPressClick { vm.openStoryDetail(story) }, contentAlignment = Alignment.Center) {
+        Column(dockLabels, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(story.title, label(), style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" }, label(),
+                style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface.copy(alpha = .65f), maxLines = 1)
+        }
     }
 }
 
@@ -517,20 +408,31 @@ private fun ImmersivePlayerControls(
     lyrics: Boolean,
     compact: Boolean,
     inLandscape: Boolean = false,
+    widePane: Boolean = false,
 ) {
-    val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
-
     if (!inLandscape) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PlayerLyricsToggle(vm, lyrics)
+            if (!widePane) PlayerLyricsToggle(vm, lyrics) else Spacer(Modifier.width(1.dp))
             PlayerVoiceButton(vm)
         }
     }
 
+    if (inLandscape || widePane) {
+        AudioPlaybackControls(vm, ui, compact, inLandscape)
+    } else {
+        LyricsPlaybackControls(ui.audioLyrics.hideControls, ui.smoothAnimations, lyrics) {
+            AudioPlaybackControls(vm, ui, compact, inLandscape)
+        }
+    }
+}
+
+@Composable
+private fun AudioPlaybackControls(vm: PlayerViewModel, ui: UiState, compact: Boolean, inLandscape: Boolean) {
+    val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
     PlayerProgressSection(vm, ui)
 
     PlayerTransportRow(
@@ -572,11 +474,21 @@ private fun PlayerVoiceButton(vm: PlayerViewModel) {
 @Composable
 private fun PlayerLyricsToggle(vm: PlayerViewModel, lyrics: Boolean) {
     val colors = MiuixTheme.colorScheme
-    MiuixIconButton(onClick = vm::toggleKaraoke) {
+    // rc08 IconButton handles taps only. Give both gestures to one recognizer.
+    MiuixIconButton(
+        enabled = false,
+        onClick = vm::toggleKaraoke,
+        modifier = Modifier.combinedClickable(
+            role = Role.Button,
+            onClick = vm::toggleKaraoke,
+            onLongClickLabel = "Cài đặt lời truyện",
+            onLongClick = { vm.openSheet("audio_lyrics") },
+        ),
+    ) {
         MiuixIcon(
-            if (lyrics) ReaderIcons.Book else ReaderIcons.Notes,
+            if (lyrics) ReaderIcons.NotesFill else ReaderIcons.Notes,
             if (lyrics) "Hiện bìa truyện" else "Hiện lời truyện",
-            tint = if (lyrics) colors.primary else colors.onSurface.copy(alpha = 0.72f),
+            tint = colors.onSurface.copy(alpha = 0.72f),
         )
     }
 }
@@ -646,7 +558,10 @@ private fun KaraokeLyricsList(
     val lineShape = nbControlShape(16.dp)
     val activeBgColor = remember(cs.onSurface) { cs.onSurface.copy(alpha = 0.055f) }
     val fontSizeSp = ui.karaokeFontSize.sp
-    val lineHeightSp = (ui.karaokeFontSize * 1.44f).sp
+    val style = ui.audioLyrics
+    val lineHeightSp = (ui.karaokeFontSize * (style.lineHeightPercent / 100f)).sp
+    val normalWeight = FontWeight(style.weight)
+    val emphasisWeight = FontWeight((style.weight + 100).coerceAtMost(900))
 
     // The action bar takes space inside the lyric pane, so it never covers
     // the transport buttons or scrubber below it (or beside it in landscape).
@@ -662,7 +577,7 @@ private fun KaraokeLyricsList(
                 val active = distance == 0
                 val isSelected = selectedIndex == i
                 val lineAlpha = when {
-                    isSelected || distance == 0 -> 1f
+                    !style.fadeInactive || isSelected || active -> 1f
                     distance == 1 -> 0.75f
                     distance == 2 -> 0.64f
                     else -> 0.56f
@@ -690,14 +605,14 @@ private fun KaraokeLyricsList(
                         .graphicsLayer { alpha = lineAlpha },
                     fontSize = fontSizeSp,
                     lineHeight = lineHeightSp,
-                    fontWeight = if (active || isSelected) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = if (active || isSelected) emphasisWeight else normalWeight,
                     color = cs.onSurface,
                 )
             }
         }
         ReaderGlassActionBar(
             items = listOf(
-                ReaderGlassAction(ReaderIcons.Play, "Đọc từ đây", contentDescription = "Đọc từ câu này"),
+                ReaderGlassAction(ReaderIcons.PlayFill, "Đọc từ đây", contentDescription = "Đọc từ câu này"),
                 ReaderGlassAction(ReaderIcons.Copy, "Sao chép", contentDescription = "Sao chép câu"),
                 ReaderGlassAction(ReaderIcons.Microphone, "Sửa phát âm"),
                 ReaderGlassAction(ReaderIcons.Close1, "Hủy", contentDescription = "Hủy chọn câu"),
@@ -791,6 +706,7 @@ private fun VinylDiscArtwork(
     isRotating: Boolean,
     sharedArtwork: Modifier,
     platterModifier: Modifier,
+    dockProgress: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val angle = rememberVinylRotationAngle(isRotating)
@@ -802,15 +718,13 @@ private fun VinylDiscArtwork(
             imageUrl = story.coverUrl,
             modifier = Modifier.fillMaxSize(0.67f).then(sharedArtwork)
                 .graphicsLayer {
-                    rotationZ = angle.value
-                    shape = CircleShape
-                    clip = true
+                    val turn = (angle.value + 180f) % 360f - 180f
+                    rotationZ = turn * ((dockProgress() - .25f) / .75f).coerceIn(0f, 1f)
                 },
-            corner = 200.dp,
+            corner = 0.dp,
             label = null,
             sizeHintPx = 640,
             fallbackKey = story.id,
-            shape = CircleShape,
         )
 
     }

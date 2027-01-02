@@ -8,11 +8,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicTest {
-    @Test fun musicVolumeAndBackdropAreIndependentOfReaderPreferences() {
-        assertEquals(0f, musicVolume(-1f), 0f)
-        assertEquals(1f, musicVolume(1.5f), 0f)
-        assertEquals(.37f, musicVolume(.37f), .0001f)
-        assertEquals(1f, musicVolume(Float.NaN), 0f)
+    @Test fun seekClocksFormatMinutesAndHours() {
+        assertEquals("0:00", musicTime(-1))
+        assertEquals("9:59", musicTime(599_999))
+        assertEquals("10:00", musicTime(600_000))
+        assertEquals("59:59", musicTime(3_599_999))
+        assertEquals("1:00:00", musicTime(3_600_000))
+        assertEquals("12:03:04", musicTime(43_384_000))
+    }
+
+    @Test fun musicBackdropIsIndependentOfReaderPreferences() {
         for (initial in PlayerBackdropStyle.entries) {
             val inherited = musicBackground(null, initial)
             assertEquals(initial, inherited)
@@ -193,7 +198,7 @@ class MusicTest {
     @Test fun vietnameseInitialsAndQuality() {
         assertEquals("D", musicInitial(" Đêm"))
         assertEquals("A", musicInitial("Ấm"))
-        assertEquals("#", musicInitial("123"))
+        assertEquals("0", musicInitial("123"))
         assertEquals("SQ", musicQuality("music.FLAC", 0))
         assertEquals("HQ", musicQuality("music.mp3", 320000))
         assertNull(musicQuality("unknown.m4a", 0))

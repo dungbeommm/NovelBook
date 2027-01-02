@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -341,7 +339,7 @@ fun VoiceManagerPage(
         }
 
         if (filtersOpen) {
-            ReaderBottomSheet(
+            ReaderBottomSheet(scrollBody = true,
                 show = true,
                 title = "Bộ lọc giọng đọc",
                 onDismissRequest = { filtersOpen = false },
@@ -349,7 +347,7 @@ fun VoiceManagerPage(
             ) {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding()
-                        .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                        .then(com.novel.book.app.presentation.LocalSheetScroll.current ?: Modifier.verticalScroll(rememberScrollState())).padding(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
@@ -388,37 +386,16 @@ fun VoiceManagerPage(
         val pending = catalog.models.firstOrNull { it.model.id == deleteModelId && it.installed }
         if (pending != null) {
             val selected = ui.selectedVoice.startsWith("novelbook:${pending.model.id}:")
-            ReaderDialog(
-                show = true,
-                title = if (selected) "Gói giọng đang được chọn" else "Xóa ${pending.model.name}?",
-                onDismissRequest = { deleteModelId = null },
-            ) {
-                Text(
-                        if (selected) "Chọn giọng khác trước khi xóa gói này."
-                        else "Thao tác này xóa toàn bộ ${pending.voiceCount} giọng trong gói. Bạn có thể tải lại sau.",
-                    )
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                ) {
-                    if (!selected) {
-                        TextButton(
-                            colors = readerModalTextButtonColors(),
-                            text = "Hủy",
-                            onClick = { deleteModelId = null },
-                        )
-                    }
-                    TextButton(
-                            text = if (selected) "Đóng" else "Xóa gói",
-                            colors = if (selected) readerModalTextButtonColors(GlassDialogButtonRole.Primary) else
-                                readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
-                            onClick = {
-                                if (!selected) vm.updateVoiceModel(pending.model.id, install = false, feedback = vm::postVoiceModelNotice)
-                                deleteModelId = null
-                            },
-                        )
+            if (selected) {
+                ReaderDialog(true, "Gói giọng đang được chọn", { deleteModelId = null }, "Chọn giọng khác trước khi xóa gói này.") {
+                    TextButton(text = "Đóng", onClick = { deleteModelId = null }, modifier = Modifier.fillMaxWidth(),
+                        colors = readerModalTextButtonColors())
                 }
+            } else com.novel.book.app.presentation.ReaderDeleteDialog("Xóa ${pending.model.name}?",
+                "Thao tác này xóa toàn bộ ${pending.voiceCount} giọng trong gói. Bạn có thể tải lại sau.",
+                { deleteModelId = null }) {
+                vm.updateVoiceModel(pending.model.id, install = false, feedback = vm::postVoiceModelNotice)
+                deleteModelId = null
             }
         }
     }
@@ -551,7 +528,7 @@ private fun VoiceActionCluster(
     ) {
         if (preview != null) {
             IconButton(onClick = preview, modifier = Modifier.size(32.dp)) {
-                Icon(ReaderIcons.Play, "Nghe thử ${variant.name}", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
+                Icon(ReaderIcons.PlayFill, "Nghe thử ${variant.name}", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
             }
         }
         if (voice != null) {

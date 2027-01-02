@@ -142,7 +142,7 @@ fun StoryDetailScreen(
     val landscapeListState = key(story.id) { rememberLazyListState() }
     var titleClipped by remember(story.id, story.title) { mutableStateOf(false) }
     var authorClipped by remember(story.id, story.author) { mutableStateOf(false) }
-    var selectedTab by rememberSaveable(story.id) { mutableStateOf(StoryDetailTab.CHAPTERS) }
+    var selectedTab by rememberSaveable(story.id) { mutableStateOf(StoryDetailTab.INFO) }
 
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     var showMenu by remember(story.id) { mutableStateOf(false) }

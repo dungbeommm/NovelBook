@@ -7,7 +7,6 @@ import com.novel.book.app.presentation.components.readerPressClick
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,7 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,10 +88,12 @@ import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.screens.SettingsSubHeader
 import com.novel.book.app.presentation.setKaraokeAutoScroll
+import com.novel.book.app.presentation.updateAudioLyrics
 import com.novel.book.app.presentation.setPitch
 import com.novel.book.app.presentation.setDynamicFlowColorMode
 import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
+import com.novel.book.app.presentation.setAudioMiniProgress
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import kotlin.math.roundToInt
@@ -115,7 +115,9 @@ import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
 
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.Slider
+import android.media.AudioManager
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
@@ -183,18 +185,21 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         TEXT_READER_TYPE -> "Cài đặt đọc"
         TEXT_READER_THEME -> "Nền và màn hình"
         "speed", "audio" -> "Âm thanh"
+        "audio_lyrics" -> "Cài đặt lời truyện"
         "voice" -> "Giọng đọc"
         "sleep" -> "Hẹn giờ tắt"
-        "player_options", "more" -> "Tuỳ chọn trình phát"
+        "player_options", "more" -> null
         else -> return
     }
 
-    PlayerBottomSheet(title, vm::closeSheet) {
+    PlayerBottomSheet(title, vm::closeSheet, progressiveHeader = sheet != "chapters", scrollBody = sheet in setOf(TEXT_READER_TYPE, TEXT_READER_THEME, "player_options", "more", "speed", "audio", "audio_lyrics", "sleep") ||
+        (sheet == "voice" && !useReaderWideLayout())) {
         when (sheet) {
             "chapters" -> ChapterListSheetContent(vm, ui)
             TEXT_READER_MARKS -> TextBookmarks(vm, ui)
             TEXT_READER_TYPE, TEXT_READER_THEME -> TextReaderOptions(vm, ui.textSettings, sheet == TEXT_READER_THEME)
             "speed", "audio" -> AudioSheetContent(vm, ui)
+            "audio_lyrics" -> PlayerSheetColumn { AudioLyricsPreferences(vm, ui) }
             "voice" -> VoicePickerSheetContent(vm, ui)
             "sleep" -> SleepTimerCardContent(vm.countdown, vm::setSleepSeconds, ui.sleepMode, vm::setSmartSleep)
             "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
@@ -204,8 +209,10 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-internal fun PlayerBottomSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun PlayerBottomSheet(title: String?, onDismiss: () -> Unit, scrollBody: Boolean = true, progressiveHeader: Boolean = true, content: @Composable () -> Unit) {
     ReaderBottomSheet(
+        scrollBody = scrollBody,
+        progressiveHeader = progressiveHeader,
         show = true,
         sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
         title = title,
@@ -219,8 +226,6 @@ internal fun PlayerBottomSheet(title: String, onDismiss: () -> Unit, content: @C
 @Composable
 private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
     PlayerSheetColumn {
-        PlaybackOptionsPreferences(vm, ui)
-        ReadingDisplayPreferences(vm, ui)
         StoryActionPreferences(vm, ui)
     }
 }
@@ -230,7 +235,7 @@ internal fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
+            .then(com.novel.book.app.presentation.LocalSheetScroll.current ?: Modifier.verticalScroll(rememberScrollState()))
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
@@ -422,7 +427,7 @@ internal fun SessionChapterList(
                             ) {
                                 if (item.isCurrent) {
                                     Icon(
-                                        if (reading) ReaderIcons.Book else ReaderIcons.Play,
+                                        if (reading) ReaderIcons.Book else ReaderIcons.PlayFill,
                                         contentDescription = if (reading) "Đang đọc" else "Đang phát",
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
@@ -529,6 +534,50 @@ private fun ChapterRowProgress(vm: PlayerViewModel, live: Boolean, savedProgress
 }
 
 @Composable
+internal fun MediaVolumeCard(wide: Boolean = useReaderWideLayout()) {
+    PlayerSheetCard {
+        val context = LocalContext.current
+        val audio = remember(context) { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
+        val stream = AudioManager.STREAM_MUSIC
+        fun readVolume(): Int = (100f * audio.getStreamVolume(stream) /
+            audio.getStreamMaxVolume(stream).coerceAtLeast(1)).roundToInt()
+        var percent by remember(audio) { mutableIntStateOf(readVolume()) }
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(audio, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Read only while this sheet is visible, including route and hardware key changes.
+                while (true) {
+                    percent = readVolume()
+                    kotlinx.coroutines.delay(250)
+                }
+            }
+        }
+        PreciseSliderPreference(
+            title = "Âm lượng",
+            valueText = { "${it.roundToInt()}%" },
+            value = percent.toFloat(),
+            enabled = !audio.isVolumeFixed,
+            defaultValue = 100f,
+            inputUnit = "%",
+            valueRange = 0f..100f,
+            onValueChange = {
+                if (!audio.isVolumeFixed) {
+                    val index = (audio.getStreamMaxVolume(stream) * it / 100f).roundToInt()
+                    try {
+                        audio.setStreamVolume(stream, index, 0)
+                    } catch (_: SecurityException) {
+                        // Device policy can restrict volume changes.
+                    }
+                    percent = readVolume()
+                }
+            },
+            sliderHeight = if (wide) 20.dp else 24.dp,
+            startAction = { Icon(ReaderIcons.VolumeHigh, null, Modifier.size(20.dp)) },
+        )
+    }
+}
+
+@Composable
 private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     val wide = useReaderWideLayout()
     val speedControl: @Composable () -> Unit = {
@@ -537,7 +586,6 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
             icon = ReaderIcons.PlaybackSpeedFill,
             value = ui.speed.coerceIn(0.5f, 3f),
             max = 3f,
-            increment = 0.1f,
             valueSuffix = "×",
             onValueChange = { vm.setSpeed(it, closeSheet = false) },
         )
@@ -548,25 +596,12 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
             icon = ReaderIcons.SoundWave,
             value = ui.pitch.coerceIn(0.5f, 2f),
             max = 2f,
-            increment = 0.05f,
             valueSuffix = "",
             onValueChange = vm::setPitch,
         )
     }
     PlayerSheetColumn {
-        PlayerSheetCard {
-            PreciseSliderPreference(
-                title = "Âm lượng",
-                valueText = { "${it.roundToInt()}%" },
-                value = ui.playerVolume * 100f,
-                defaultValue = 100f,
-                inputUnit = "%",
-                valueRange = 0f..100f,
-                onValueChange = { vm.setPlayerVolume(it / 100f) },
-                sliderHeight = if (wide) 20.dp else 24.dp,
-                startAction = { Icon(ReaderIcons.VolumeHigh, null, Modifier.size(20.dp)) },
-            )
-        }
+        MediaVolumeCard(wide)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val margin = PaddingValues(0.dp)
             if (wide && maxWidth >= 500.dp) {
@@ -590,7 +625,6 @@ internal fun VoiceAdjustment(
     icon: ImageVector,
     value: Float,
     max: Float,
-    increment: Float,
     valueSuffix: String,
     onValueChange: (Float) -> Unit,
 ) {
@@ -600,7 +634,6 @@ internal fun VoiceAdjustment(
     val formatter = remember(locale) {
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     }
-    val controlName = title.lowercase(locale)
     val changeStep: (Float) -> Unit = { next -> onValueChange(snapIncrement(next, 0.05f, min, max)) }
     PreciseSliderPreference(
         title = title,
@@ -613,59 +646,7 @@ internal fun VoiceAdjustment(
         valueText = { formatter.format(it.toDouble()) + valueSuffix },
         sliderHeight = sliderHeight,
         startAction = { Icon(icon, null, Modifier.size(20.dp)) },
-        sliderRow = {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AudioStepButton(
-                    icon = ReaderIcons.Minus,
-                    description = "Giảm $controlName",
-                    diameter = sliderHeight,
-                    onClick = { changeStep(value - increment) },
-                    enabled = value > min,
-                )
-                Slider(value = value, onValueChange = changeStep, modifier = Modifier.weight(1f),
-                    valueRange = min..max, height = sliderHeight)
-                AudioStepButton(
-                    icon = ReaderIcons.Add,
-                    description = "Tăng $controlName",
-                    diameter = sliderHeight,
-                    onClick = { changeStep(value + increment) },
-                    enabled = value < max,
-                )
-            }
-        },
     )
-}
-
-@Composable
-private fun AudioStepButton(
-    icon: ImageVector,
-    description: String,
-    diameter: Dp,
-    onClick: () -> Unit,
-    enabled: Boolean,
-) {
-    val colors = MiuixTheme.colorScheme
-    val glass = useGlassCards()
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(40.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(diameter).then(
-                if (glass) Modifier.readerCardMaterial(colors.surfaceContainerHigh, CircleShape)
-                else Modifier.background(colors.secondaryContainer, CircleShape),
-            ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = description,
-                modifier = Modifier.size(16.dp),
-                tint = if (!enabled) colors.disabledOnSecondaryVariant else if (glass) colors.onSurface else colors.onSecondaryContainer,
-            )
-        }
-    }
 }
 
 @Composable
@@ -764,10 +745,12 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
+internal fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Hiển thị")
         PlayerSheetCard {
+            SwitchPreference(title = "Thanh tiến trình của trình phát thu nhỏ", checked = ui.audioMiniProgress,
+                onCheckedChange = vm::setAudioMiniProgress)
             val styles = PlayerSeekStyle.entries
             ReaderDropdownPreference(
                 title = "Ảnh bìa trình phát",
@@ -795,29 +778,65 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     }
     Column {
         SettingsSubHeader("Lời truyện")
-        PlayerSheetCard {
-            PreciseSliderPreference(
-                title = "Cỡ chữ",
-                valueText = { "${it.roundToInt()} sp" },
-                defaultValue = 24f,
-                inputUnit = "sp",
-                value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
-                onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
-                valueRange = 14f..34f,
-                steps = 19,
-            )
-            SwitchPreference(
-                title = "Cuộn theo lời đọc",
-                summary = "Tự động cuộn tới câu đang phát",
-                checked = ui.karaokeAutoScroll,
-                onCheckedChange = vm::setKaraokeAutoScroll,
-            )
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { AudioLyricsPreferences(vm, ui) }
     }
 }
 
 @Composable
-private fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
+private fun AudioLyricsPreferences(vm: PlayerViewModel, ui: UiState) {
+    val style = ui.audioLyrics
+    PlayerSheetCard {
+        PreciseSliderPreference(
+            title = "Cỡ chữ",
+            valueText = { "${it.roundToInt()} sp" },
+            defaultValue = 24f,
+            inputUnit = "sp",
+            value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
+            onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
+            valueRange = 14f..34f,
+            steps = 19,
+        )
+        PreciseSliderPreference(
+            title = "Độ đậm chữ",
+            value = style.weight.toFloat(), defaultValue = 400f,
+            valueRange = 100f..900f, steps = 7, showKeyPoints = true,
+            valueText = { it.roundToInt().toString() },
+            onValueChange = { value -> vm.updateAudioLyrics {
+                copy(weight = (value / 100f).roundToInt().coerceIn(1, 9) * 100)
+            } },
+        )
+        PreciseSliderPreference(
+            title = "Khoảng cách dòng",
+            value = style.lineHeightPercent.toFloat(), defaultValue = 144f,
+            valueRange = 100f..200f, steps = 99, inputUnit = "%",
+            valueText = { "${it.roundToInt()}%" },
+            onValueChange = { value -> vm.updateAudioLyrics {
+                copy(lineHeightPercent = value.roundToInt().coerceIn(100, 200))
+            } },
+        )
+        SwitchPreference(
+            title = "Làm mờ các câu không được đọc",
+            checked = style.fadeInactive,
+            onCheckedChange = { enabled -> vm.updateAudioLyrics { copy(fadeInactive = enabled) } },
+        )
+    }
+    PlayerSheetCard {
+        SwitchPreference(
+            title = "Cuộn theo lời đọc",
+            summary = "Tự động cuộn tới câu đang phát",
+            checked = ui.karaokeAutoScroll,
+            onCheckedChange = vm::setKaraokeAutoScroll,
+        )
+        SwitchPreference(
+            title = "Ẩn cụm điều khiển phát",
+            checked = style.hideControls,
+            onCheckedChange = { hide -> vm.updateAudioLyrics { copy(hideControls = hide) } },
+        )
+    }
+}
+
+@Composable
+internal fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Phát truyện")
         PlayerSheetCard {
@@ -847,8 +866,31 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
     val chapterUrl = story.chapterUrl
     val epub = story.sourceType == StorySourceType.EPUB
 
+    PlayerSheetCard {
+        BasicComponent(title = story.title, summary = listOfNotNull(
+            maxOf(story.totalChapters, ui.tocUrls.size).takeIf { it > 0 }?.let { "$it chương" },
+            story.source?.takeIf { it.isNotBlank() } ?: story.storyUrl?.let { android.net.Uri.parse(it).host }
+                ?: "EPUB".takeIf { epub },
+        ).joinToString(" · "), startAction = {
+            CoverArt(story, modifier = Modifier.padding(end = 12.dp).size(48.dp, 72.dp), corner = 8.dp)
+        })
+    }
+
     Column {
-        SettingsSubHeader("Thư viện và ngoại tuyến")
+        PlayerSheetCard {
+            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url, vm) }
+            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url, vm) }
+            ArrowPreference(
+                title = "Xem thông tin truyện",
+                onClick = {
+                    vm.closeSheet()
+                    vm.openStoryDetail(story)
+                },
+            )
+        }
+    }
+
+    Column {
         PlayerSheetCard {
             ArrowPreference(
                 title = if (savedInLibrary) "Đã lưu trong thư viện" else "Lưu vào thư viện",
@@ -877,21 +919,6 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
                             )
                         }
                     }
-                },
-            )
-        }
-    }
-
-    Column {
-        SettingsSubHeader("Thông tin và liên kết")
-        PlayerSheetCard {
-            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url, vm) }
-            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url, vm) }
-            ArrowPreference(
-                title = "Xem thông tin truyện",
-                onClick = {
-                    vm.closeSheet()
-                    vm.openStoryDetail(story)
                 },
             )
         }
@@ -939,12 +966,12 @@ internal fun SleepTimerCardContent(
     val presets = listOf(15, 30, 45, 60, 90)
     PlayerSheetColumn {
         if (left > 0) {
-            SheetSectionCard("Dừng phát sau") {
+            PlayerSheetCard(insideMargin = PaddingValues(14.dp)) {
                 Text(sleepClock(left), modifier = Modifier.align(Alignment.CenterHorizontally),
                     fontSize = 32.sp, fontWeight = FontWeight.Bold)
             }
         } else {
-            SheetSectionCard("Giờ · Phút · Giây") {
+            PlayerSheetCard(insideMargin = PaddingValues(14.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (useGlassCards()) Box(Modifier.fillMaxWidth().height(NumberPickerDefaults.ItemHeight)
                         .readerCardMaterial(MiuixTheme.colorScheme.surfaceContainerHigh, 12.dp))
@@ -1269,45 +1296,12 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
 @Composable
 fun DeleteDialogModal(vm: PlayerViewModel, ui: UiState) {
     val story = ui.storyToDelete
-    val cs = MiuixTheme.colorScheme
     val storyToDelete = story ?: return
-    ReaderDialog(
-        show = true,
-        title = "Xoá toàn bộ dữ liệu truyện?",
-        summary = "Bạn có chắc chắn muốn xóa truyện “${storyToDelete.title}”? Thao tác sẽ xoá lịch sử, tiến độ, lịch sử chương, dữ liệu tải trước, cache và tệp EPUB trong app. Không thể hoàn tác.",
-        onDismissRequest = { vm.askDelete(null) },
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextButton(
-                colors = readerModalTextButtonColors(),
-                text = "Hủy",
-                onClick = { vm.askDelete(null) },
-            )
-            TextButton(
-                text = "Xóa",
-                onClick = { vm.deleteFromLibrary(storyToDelete.id) },
-                colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SheetSectionCard(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        SmallTitle(title, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp))
-        PlayerSheetCard(
-            modifier = Modifier.fillMaxWidth(),
-            insideMargin = PaddingValues(14.dp),
-            content = content,
-        )
-    }
+    com.novel.book.app.presentation.ReaderDeleteDialog(
+        title = "Xóa toàn bộ dữ liệu truyện?",
+        summary = "Xóa “${storyToDelete.title}” cùng lịch sử, tiến độ, lịch sử chương, dữ liệu tải trước, cache và tệp EPUB trong app? Không thể hoàn tác.",
+        onDismiss = { vm.askDelete(null) },
+    ) { vm.deleteFromLibrary(storyToDelete.id) }
 }
 
 @Composable

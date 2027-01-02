@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.DpSize
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import com.novel.book.app.presentation.*
 import com.novel.book.app.presentation.components.*
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import com.novel.book.app.presentation.screens.DetailLinkRow
 import com.novel.book.app.presentation.screens.FilmResultRow
 import com.novel.book.app.presentation.screens.SearchCategoryRow
@@ -71,7 +74,7 @@ internal fun VideoEntry() {
     val context = LocalContext.current
     WallpaperCard(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter), insideMargin = PaddingValues(0.dp)) {
         ReaderArrowPreference(title = "Xem phim", summary = "Nguồn phim, phim đã lưu và lịch sử xem",
-            startAction = { Icon(ReaderIcons.Play, null) },
+            startAction = { Icon(ReaderIcons.PlayFill, null) },
             onClick = { VideoActivity.open(context) })
     }
 }
@@ -92,6 +95,8 @@ internal fun VideoBrowseHeaderTabs(
     searchHeader: ReaderSearchHeaderState? = null,
     shelfQuery: String? = null,
     onSearchQuery: ((String) -> Unit)? = null,
+    searchOpen: Boolean = false,
+    onCloseSearch: (() -> Unit)? = null,
 ) {
     if (state.film != null) return
     val keyboard = LocalSoftwareKeyboardController.current
@@ -110,24 +115,23 @@ internal fun VideoBrowseHeaderTabs(
         val available = filmShelfSearchAvailable(state.shelf, state.sources.isNotEmpty(),
             state.library.saved.isNotEmpty(), state.library.history.isNotEmpty())
         val query = if (state.shelf == VideoShelf.HOME) state.query else shelfQuery
-        if (available && query != null && searchHeader != null && onSearchQuery != null) {
-            ReaderSearchHeaderField(searchHeader) {
-                ReaderSearchField(
-                    query = query,
-                    onQueryChange = { value ->
-                        val next = value.take(160)
-                        if (next != query) onSearchQuery(next)
-                    },
-                    onSearch = { focusManager.clearFocus(); keyboard?.hide() },
-                    label = when (state.shelf) {
-                        VideoShelf.HOME -> "Tên phim"
-                        VideoShelf.SAVED -> "Tìm phim đã lưu"
-                        VideoShelf.HISTORY -> "Tìm trong lịch sử"
-                    },
-                    headerState = searchHeader,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                )
-            }
+        if (searchOpen && available && query != null && searchHeader != null && onSearchQuery != null) {
+            ReaderSearchField(
+                query = query,
+                onQueryChange = { value ->
+                    val next = value.take(160)
+                    if (next != query) onSearchQuery(next)
+                },
+                onSearch = { focusManager.clearFocus(); keyboard?.hide() },
+                label = when (state.shelf) {
+                    VideoShelf.HOME -> "Tên phim"
+                    VideoShelf.SAVED -> "Tìm phim đã lưu"
+                    VideoShelf.HISTORY -> "Tìm trong lịch sử"
+                },
+                headerState = searchHeader,
+                onCancel = onCloseSearch,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
         }
     }
 }
@@ -237,10 +241,14 @@ internal fun VideoBrowser(vm: VideoViewModel, state: VideoState, back: () -> Uni
                     navigationIcon = { ReaderGlassHeaderButton(onClick = back) { Icon(ReaderIcons.Back, "Quay lại") } },
                     actions = { VideoBrowseHeaderSearchAction(state, searchHeader) },
                     bottomContent = {
-                        VideoBrowseHeaderTabs(state, vm::shelf, searchHeader) { query ->
-                            gridState.requestScrollToItem(0)
-                            vm.search(query)
-                        }
+                        // This standalone legacy browser has no dock action.
+                        VideoBrowseHeaderTabs(state, vm::shelf, searchHeader,
+                            onSearchQuery = { query ->
+                                gridState.requestScrollToItem(0)
+                                vm.search(query)
+                            },
+                            searchOpen = true,
+                        )
                     },
                 )
             },
@@ -311,7 +319,10 @@ private fun VideoTitleRow(
     val selection = if (onLongClick != null) Modifier
         .semantics { selected = isSelected }
         .noGrayCombinedClick(onClick = onClick, onLongClick = onLongClick)
-        .then(if (isSelected) Modifier.border(2.dp, cs.primary, RoundedCornerShape(20.dp)) else Modifier)
+        .then(if (isSelected) {
+            val radius = CardDefaults.CornerRadius * (LocalMiuixAppearance.current.tuning().corner / 100f)
+            Modifier.border(2.dp, cs.primary, rememberSquircleShape(RoundedCornerShape(radius)))
+        } else Modifier)
     else Modifier
     WallpaperCard(Modifier.fillMaxWidth().then(selection), insideMargin = PaddingValues(0.dp)) {
         ReaderBasicComponent(
@@ -320,7 +331,7 @@ private fun VideoTitleRow(
                 VideoCover(title, Modifier.size(width = 56.dp, height = 78.dp).clip(RoundedCornerShape(8.dp)))
             },
             endActions = {
-                Icon(if (isSelected) ReaderIcons.Ok else if (history) ReaderIcons.Play else ReaderIcons.ChevronForward,
+                Icon(if (isSelected) ReaderIcons.Ok else if (history) ReaderIcons.PlayFill else ReaderIcons.ChevronForward,
                     null, Modifier.size(20.dp),
                     tint = if (history || isSelected) cs.primary else cs.onSurfaceVariantActions)
             },
@@ -594,7 +605,7 @@ private fun VideoContent(
                     ReaderGlassActionBar(
                         items = listOf(
                             ReaderGlassAction(ReaderIcons.Info, "Thông tin", enabled = available),
-                            ReaderGlassAction(ReaderIcons.Play, if (latest == null) "Xem phim" else "Xem tiếp", enabled = available),
+                            ReaderGlassAction(ReaderIcons.PlayFill, if (latest == null) "Xem phim" else "Xem tiếp", enabled = available),
                             ReaderGlassAction(ReaderIcons.Delete, "Bỏ lưu"),
                             ReaderGlassAction(ReaderIcons.Close1, "Hủy"),
                         ),
@@ -617,12 +628,9 @@ private fun VideoContent(
                         },
                     )
                     if (confirming && selected != null) {
-                        ReaderDialog(show = true, title = "Bỏ lưu phim?", onDismissRequest = { confirming = false },
-                            summary = "Bỏ \"${item.title.name}\" khỏi Đã lưu? Lịch sử xem vẫn được giữ.") {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ReaderTextButton("Hủy", { confirming = false }, Modifier.weight(1f))
-                                ReaderTextButton("Bỏ lưu", { vm.removeSaved(item.key) }, Modifier.weight(1f))
-                            }
+                        com.novel.book.app.presentation.ReaderDeleteDialog("Bỏ lưu phim?", "Bỏ “${item.title.name}” khỏi Đã lưu? Lịch sử xem vẫn được giữ.", { confirming = false }) {
+                            confirming = false
+                            vm.removeSaved(item.key)
                         }
                     }
                 }
@@ -685,7 +693,7 @@ private fun VideoFilmDetail(
     val playIcon = ImageVector.vectorResource(R.drawable.melox_player_play)
     val savedIcon = if (state.saved) ReaderIcons.Ok else ReaderIcons.AddBookmark
     val listState = key(film.title.id) { rememberLazyListState() }
-    var selectedTab by rememberSaveable(film.title.id) { mutableIntStateOf(1) }
+    var selectedTab by rememberSaveable(film.title.id) { mutableIntStateOf(0) }
     val selectTab: (Int) -> Unit = { next ->
         if (next != selectedTab) {
             if (listState.firstVisibleItemIndex > 0) listState.requestScrollToItem(if (wide) 2 else 1)
@@ -812,7 +820,7 @@ internal fun VideoEpisodePicker(state: VideoState, show: Boolean, dismiss: () ->
     }
     val visible = remember(rows, filter, query) { filterEpisodes(rows, filter, query) }
     ReaderBottomSheet(
-        show = true, title = "Danh sách tập", onDismissRequest = dismiss,
+        progressiveHeader = false, show = true, title = "Danh sách tập", onDismissRequest = dismiss,
         sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
         insideMargin = DpSize(0.dp, 8.dp), defaultWindowInsetsPadding = false,
     ) {

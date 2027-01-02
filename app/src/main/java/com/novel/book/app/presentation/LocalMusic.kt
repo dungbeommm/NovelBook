@@ -5,6 +5,9 @@ import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.presentation.melox.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import android.Manifest
+import com.novel.book.app.presentation.melox.LyricsOrder
+import com.novel.book.app.presentation.melox.LyricsPriority
+import com.novel.book.app.presentation.melox.LyricReadings
 import android.app.Application
 import android.content.ComponentName
 import android.content.ContentUris
@@ -30,10 +33,8 @@ import kotlinx.coroutines.*
 import java.io.File
 
 private const val MUSIC_PREFS = "local_music_v1"
-private const val MUSIC_VOLUME = "musicVolume"
 private const val MUSIC_BACKDROP = "musicBackdropStyle"
 
-internal fun musicVolume(value: Float): Float = if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
 
 internal fun musicBackground(saved: String?, inherited: PlayerBackdropStyle): PlayerBackdropStyle =
     PlayerBackdropStyle.entries.firstOrNull { it.id == saved } ?: inherited
@@ -62,13 +63,15 @@ class LocalMusicService : MediaSessionService(), Player.Listener {
     private lateinit var session: MediaSession
     override fun onCreate() {
         super.onCreate()
-        val renderers = DefaultRenderersFactory(this)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
+                super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let(::MusicSpectrumSink)
+        }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true).build()
-        player.volume = musicVolume(getSharedPreferences(MUSIC_PREFS, Context.MODE_PRIVATE).getFloat(MUSIC_VOLUME, 1f))
         usage = MediaUsageTracker(this, MediaStats.MUSIC, player)
         playback = player
         player.addListener(this)
@@ -100,7 +103,9 @@ internal inline fun queueMediaIndex(index: Int, id: String, count: Int, mediaId:
 
 internal data class Song(val id: String, val title: String, val artist: String, val album: String,
     val folder: String, val artwork: String, val duration: Long, val sizeBytes: Long = 0L,
-    val filename: String = title, val bitrate: Int = 0, val added: Long = 0L, val mime: String = "", val volume: String = "") {
+    val filename: String = title, val bitrate: Int = 0, val added: Long = 0L, val mime: String = "", val volume: String = "",
+    val albumArtist: String? = null, val year: Int? = null, val trackNumber: Int? = null, val discNumber: Int? = null,
+    val metadataRevision: Long = 0) {
     fun media() = MediaItem.Builder().setMediaId(id).setUri(id).setMediaMetadata(
         MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
             .setArtworkUri(Uri.parse(artwork)).build()).build()
@@ -136,41 +141,68 @@ private fun readImportedSong(context: Context, uri: Uri): Song? {
         return Song(uri.toString(), value(MediaMetadataRetriever.METADATA_KEY_TITLE) ?: name.substringBeforeLast('.'),
             value(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "Chưa rõ nghệ sĩ",
             value(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: "Không rõ album", "Tệp đã thêm", "", duration, size,
-            name, value(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0, mime = mime.orEmpty())
+            name, value(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0, mime = mime.orEmpty(),
+            albumArtist = musicMetadataName(value(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)),
+            year = musicMetadataYear(value(MediaMetadataRetriever.METADATA_KEY_YEAR))
+                ?: musicMetadataYear(value(MediaMetadataRetriever.METADATA_KEY_DATE)),
+            trackNumber = musicMetadataNumber(value(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)),
+            discNumber = musicMetadataNumber(value(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)))
     } finally {
         retriever.release()
     }
 }
 
-private fun readSongs(context: Context, onlyIds: List<Long>? = null): List<Song> = try {
-    querySongs(context, Build.VERSION.SDK_INT >= 30, onlyIds)
-} catch (_: IllegalArgumentException) {
-    // Some providers omit the optional bitrate column.
-    querySongs(context, false, onlyIds)
+private fun readSongs(context: Context, onlyIds: List<Long>? = null): List<Song> {
+    // Query indexed tags rather than opening each MediaStore track. Some OEM providers
+    // reject optional columns (notably album_artist and bitrate); retry a smaller projection.
+    val canQueryBitrate = Build.VERSION.SDK_INT >= 30
+    return try {
+        querySongs(context, canQueryBitrate, true, onlyIds)
+    } catch (_: IllegalArgumentException) {
+        try {
+            querySongs(context, canQueryBitrate, false, onlyIds)
+        } catch (failure: IllegalArgumentException) {
+            if (!canQueryBitrate) throw failure
+            try {
+                querySongs(context, false, true, onlyIds)
+            } catch (_: IllegalArgumentException) {
+                querySongs(context, false, false, onlyIds)
+            }
+        }
+    }
 }
 
-private fun querySongs(context: Context, withBitrate: Boolean, onlyIds: List<Long>?): List<Song> {
+private fun querySongs(context: Context, withBitrate: Boolean, withAlbumArtist: Boolean, onlyIds: List<Long>?): List<Song> {
     if (onlyIds != null && onlyIds.isEmpty()) return emptyList()
     // VOLUME_EXTERNAL is the merged view of all currently mounted shared volumes.
     val uri = if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val folder = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
-    val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size", "_display_name", "date_added", "mime_type") +
+    val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size", "_display_name", "date_added", "mime_type", "year", "track") +
         (if (withBitrate) arrayOf("bitrate") else emptyArray<String>()) +
+        (if (withAlbumArtist) arrayOf("album_artist") else emptyArray<String>()) +
         (if (Build.VERSION.SDK_INT >= 29) arrayOf(MediaStore.MediaColumns.VOLUME_NAME) else emptyArray<String>())
     val selection = onlyIds?.joinToString(prefix = "_id IN (", postfix = ")") { "?" }
     val args = onlyIds?.map { it.toString() }?.toTypedArray()
     return buildList {
         checkNotNull(context.contentResolver.query(uri, columns, selection, args, "title COLLATE NOCASE")).use { c ->
+            val bitrateColumn = c.getColumnIndex("bitrate")
+            val albumArtistColumn = c.getColumnIndex("album_artist")
+            val volumeColumn = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME) else -1
             while (c.moveToNext()) {
                 val path = c.getString(5).orEmpty().trimEnd('/')
+                val trackIndex = c.getInt(12).takeIf { it > 0 }
                 add(Song(ContentUris.withAppendedId(uri, c.getLong(0)).toString(),
                     c.getString(1) ?: "Không tên", c.getString(2)?.takeUnless { it == "<unknown>" } ?: "Chưa rõ nghệ sĩ",
-                    c.getString(3) ?: "Không rõ album",
+                    c.getString(3)?.takeUnless { it == "<unknown>" } ?: "Không rõ album",
                     (if (Build.VERSION.SDK_INT >= 29) path else path.substringBeforeLast('/')).ifEmpty { "Bộ nhớ" },
                     "content://media/external/audio/albumart/" + c.getLong(4), c.getLong(6), if (c.isNull(7)) 0L else c.getLong(7).coerceAtLeast(0L),
-                    c.getString(8).orEmpty(), if (withBitrate) c.getInt(11) else 0, c.getLong(9), c.getString(10).orEmpty(),
-                    if (Build.VERSION.SDK_INT >= 29) c.getString(c.columnCount - 1).orEmpty() else ""))
+                    c.getString(8).orEmpty(), if (bitrateColumn >= 0) c.getInt(bitrateColumn) else 0, c.getLong(9), c.getString(10).orEmpty(),
+                    if (volumeColumn >= 0) c.getString(volumeColumn).orEmpty() else "",
+                    albumArtist = musicMetadataName(if (albumArtistColumn >= 0) c.getString(albumArtistColumn) else null),
+                    year = c.getInt(11).takeIf { it in 1..9999 },
+                    trackNumber = trackIndex?.rem(1000)?.takeIf { it > 0 },
+                    discNumber = trackIndex?.div(1000)?.takeIf { it > 0 }))
             }
         }
     }
@@ -178,7 +210,7 @@ private fun querySongs(context: Context, withBitrate: Boolean, onlyIds: List<Lon
 
 internal fun musicQueueDirection(from: Int, to: Int) = if (to >= 0 && to < from) -1 else 1
 
-internal enum class MusicCover(val label: String) { NORMAL("Thường"), CIRCLE("Tròn"), IMMERSIVE("Immersive") }
+internal enum class MusicCover(val label: String) { NORMAL("Thường"), CIRCLE("Tròn"), IMMERSIVE("Toàn màn hình") }
 
 internal data class MusicAppearance(
     val cover: MusicCover = MusicCover.NORMAL,
@@ -205,8 +237,38 @@ internal fun musicScanMessage(before: Map<String, Song>, after: Map<String, Song
 internal class LocalMusic(private val app: Application, private val scope: CoroutineScope,
     private val sessions: MiniSessionStore) : Player.Listener, MediaController.Listener {
     private val prefs = app.getSharedPreferences(MUSIC_PREFS, Context.MODE_PRIVATE)
+    private val display = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    fun option(name: String, default: Int = 0) = display[name] ?: prefs.getInt("display_$name", default)
+    fun optionEnabled(name: String, default: Boolean = false) = option(name, if (default) 1 else 0) == 1
+    fun setOption(name: String, value: Int) {
+        display[name] = value
+        prefs.edit().putInt("display_$name", value).apply()
+    }
+    val advanceLyrics get() = wordMode != 3 && optionEnabled("early")
+    val translations get() = optionEnabled("translation", true)
+
     private fun ids(key: String) = prefs.getString(key, "").orEmpty().lines().filter(String::isNotBlank)
     private fun save(key: String, list: List<String>) = prefs.edit().putString(key, list.joinToString("\n")).apply()
+    var hiddenIds by mutableStateOf(ids("hidden_tracks").toSet())
+        private set
+
+    fun hideSong(song: Song) {
+        hiddenIds = hiddenIds + song.id
+        save("hidden_tracks", hiddenIds.toList())
+    }
+
+    fun restoreHidden() {
+        hiddenIds = emptySet()
+        save("hidden_tracks", emptyList())
+    }
+
+    fun fileDeleted(song: Song) {
+        save("imported", ids("imported") - song.id)
+        save("recent", ids("recent") - song.id)
+        recent = recent.filterNot { it.id == song.id }
+        refresh()
+    }
+
     private fun lyricFile(song: Song): File {
         val key = android.util.Base64.encodeToString(song.id.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
         return File(File(app.filesDir, "local_music_lyrics"), key.chunked(100).joinToString("/") + ".txt")
@@ -215,8 +277,13 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var lyricsFolder by mutableStateOf(prefs.getString("lyrics_folder", null))
         private set
     var lyricDelay by mutableIntStateOf(0)
-    fun saveDelay(song: Song) {
-        prefs.edit().putInt("offset:" + song.id, lyricDelay).apply()
+    fun lyricDelayFor(song: Song): Int =
+        if (current?.id == song.id) lyricDelay else prefs.getInt("offset:" + song.id, 0)
+
+    fun setTrackLyricDelay(song: Song, delay: Int, persist: Boolean = true) {
+        val resolved = delay.coerceIn(-5000, 5000)
+        if (current?.id == song.id) lyricDelay = resolved
+        if (persist) prefs.edit().putInt("offset:" + song.id, resolved).apply()
     }
     var hideControlsOnLyrics by mutableStateOf(prefs.getBoolean("hide_controls_on_lyrics", false))
         private set
@@ -233,10 +300,10 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         prefs.edit().putBoolean("show_artwork_lyrics", show).apply()
     }
 
-    var lyricSize by mutableIntStateOf(prefs.getInt("lyrics_size", 25))
+    var lyricSize by mutableIntStateOf(prefs.getInt("lyrics_size", 24))
         private set
     fun resizeLyrics(size: Int) {
-        lyricSize = size.coerceIn(16, 38)
+        lyricSize = size.coerceIn(16, 48)
         prefs.edit().putInt("lyrics_size", lyricSize).apply()
     }
 
@@ -257,10 +324,21 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     }
 
     suspend fun lyrics(song: Song): String? = withContext(Dispatchers.IO) {
-        fun embedded() = embeddedLyrics(app, song, preferTtml)
-        fun external() = companionLyrics(app, song, lyricsFolder, preferTtml)
-        runCatching { lyricFile(song).readText() }.getOrNull()
-            ?: if (preferFolder) external() ?: embedded() else embedded() ?: external()
+        runCatching { lyricFile(song).readText() }.getOrNull()?.let { return@withContext it }
+        val order = lyricOrder
+        val files by lazy { companionFiles(app, song, lyricsFolder) }
+        fun read(ext: String) = files[ext]?.let { runCatching { readLyricText(app, it) }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+        order.items.firstNotNullOfOrNull { item ->
+            when (item) {
+                LyricsPriority.EMBEDDED -> embeddedLyrics(app, song,
+                    order.items.indexOf(LyricsPriority.TTML) < order.items.indexOf(LyricsPriority.LRC))
+                LyricsPriority.LRC -> read("lrc") ?: read("spl")
+                LyricsPriority.TTML -> read("ttml")
+                LyricsPriority.OTHER -> order.otherFormats.firstNotNullOfOrNull { read(it.name.lowercase()) }
+                    ?: read("srt") ?: read("vtt") ?: read("txt")
+            }
+        }
     }
 
     suspend fun importLyrics(song: Song, uri: Uri): String = withContext(Dispatchers.IO) {
@@ -296,6 +374,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         private set
     var loading by mutableStateOf(false)
     var songs by mutableStateOf(emptyList<Song>())
+    val directories by derivedStateOf { musicDirectories(songs.filterNot { it.id in hiddenIds }) }
     private var byId = emptyMap<String,Song>()
     var recent by mutableStateOf(emptyList<Song>())
     var recentLoaded by mutableStateOf(false)
@@ -313,18 +392,40 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     }
     val reveal = PlayerRevealState()
     var category by mutableIntStateOf(0)
-    var group by mutableStateOf<String?>(null)
+    var detailRoutes by mutableStateOf<List<MusicDetailRoute>>(emptyList())
     var query by mutableStateOf("")
-    val browsingGroups get() = category != 0 && group == null
+    val browsingGroups get() = category != 0
     var songSort by mutableStateOf(MusicSort.TITLE)
     var groupSort by mutableStateOf(MusicSort.TITLE)
     var descending by mutableStateOf(false)
+    private var storedAlbumSortConfig by mutableStateOf(MusicAlbumSortConfig(
+        MusicAlbumSortField.entries.firstOrNull { it.name == prefs.getString("album_sort", null) } ?: MusicAlbumSortField.ALBUM,
+        prefs.getBoolean("album_sort_descending", false),
+        MusicAlbumGridStyle.entries.firstOrNull { it.name == prefs.getString("album_grid_style", null) } ?: MusicAlbumGridStyle.THREE,
+    ))
+    val albumSortConfig get() = storedAlbumSortConfig
+    private var storedArtistSortConfig by mutableStateOf(MusicArtistSortConfig(
+        MusicArtistSortField.entries.firstOrNull { it.name == prefs.getString("artist_sort", null) } ?: MusicArtistSortField.NAME,
+        prefs.getBoolean("artist_sort_descending", false),
+    ))
+    val artistSortConfig get() = storedArtistSortConfig
+
+    fun setAlbumSortConfig(config: MusicAlbumSortConfig) {
+        storedAlbumSortConfig = config
+        prefs.edit().putString("album_sort", config.field.name)
+            .putBoolean("album_sort_descending", config.descending)
+            .putString("album_grid_style", config.gridStyle.name).apply()
+    }
+
+    fun setArtistSortConfig(config: MusicArtistSortConfig) {
+        storedArtistSortConfig = config
+        prefs.edit().putString("artist_sort", config.field.name)
+            .putBoolean("artist_sort_descending", config.descending).apply()
+    }
+
     var queueVisible by mutableStateOf(false)
     var shuffleRequest by mutableIntStateOf(0)
     var actionSong by mutableStateOf<Song?>(null)
-    var actionRows by mutableStateOf<List<Song>>(emptyList())
-    var volume by mutableFloatStateOf(musicVolume(prefs.getFloat(MUSIC_VOLUME, 1f)))
-        private set
     var appearance by mutableStateOf(MusicAppearance(
         MusicCover.entries.firstOrNull { it.name == prefs.getString("coverShape", null) } ?: MusicCover.NORMAL,
         prefs.getBoolean("rectangularArt", true), prefs.getBoolean("immersiveRect", false),
@@ -361,11 +462,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         prefs.edit().putString(MUSIC_BACKDROP, style.id).apply()
     }
 
-    fun changeVolume(value: Float) {
-        volume = musicVolume(value)
-        controller?.volume = volume
-        prefs.edit().putFloat(MUSIC_VOLUME, volume).apply()
-    }
 
     var speed by mutableFloatStateOf(prefs.getFloat("music_speed", 1f).coerceIn(.5f, 2f))
         private set
@@ -381,25 +477,30 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         private set
     var miniLyrics by mutableStateOf(prefs.getBoolean("mini_lyrics", true))
         private set
-    var preferFolder by mutableStateOf(prefs.getBoolean("lyrics_external", false))
+    val readings by lazy { LyricReadings { app.assets.open("readings/$it") } }
+    var lyricOrder by mutableStateOf(LyricsOrder.restore(prefs.getString("lyrics_order", null),
+        if (prefs.getBoolean("lyrics_external", false)) "SIDECAR" else "EMBEDDED",
+        prefs.getString("lyrics_other", null) ?: if (prefs.getBoolean("lyrics_ttml", false)) "TTML" else "LRC"))
         private set
-    var preferTtml by mutableStateOf(prefs.getBoolean("lyrics_ttml", false))
-        private set
+
+    fun prioritize(order: LyricsOrder) {
+        lyricOrder = order
+        prefs.edit().putString("lyrics_order", order.items.joinToString(",") { it.name })
+            .putString("lyrics_other", order.otherFirst.name).apply()
+    }
+
     var lyricRevision by mutableIntStateOf(0)
         private set
 
     fun lyricOptions(weight: Int = lyricWeight, mini: Boolean = miniLyrics,
-                     folder: Boolean = preferFolder, ttml: Boolean = preferTtml,
                      readings: Boolean = showReadings, preview: Int = previewSize) {
         showReadings = readings
         previewSize = preview
         lyricWeight = weight
         miniLyrics = mini
-        preferFolder = folder
-        preferTtml = ttml
         prefs.edit().putBoolean("lyric_readings", readings).putInt("preview_size", preview)
             .putInt("lyrics_weight", weight).putBoolean("mini_lyrics", mini)
-            .putBoolean("lyrics_external", folder).putBoolean("lyrics_ttml", ttml).apply()
+            .apply()
     }
 
     var lyricAlign by mutableIntStateOf(prefs.getInt("lyric_align", 0))
@@ -457,6 +558,14 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         }
     }
 
+    // A tag edit can change embedded lyrics/cover without changing the MediaStore URI.
+    private val externalEditRevisions = mutableMapOf<String, Long>()
+    fun onExternalMetadataReturned(songId: String) {
+        externalEditRevisions[songId] = (externalEditRevisions[songId] ?: 0L) + 1L
+        if (current?.id == songId) lyricRevision++
+        refreshLibrary(false)
+    }
+
     fun refresh() = refreshLibrary(false)
     fun pullRefresh() = refreshLibrary(true)
 
@@ -469,6 +578,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         scan = scope.launch {
             loading = true
             try {
+                val revisions = externalEditRevisions.toMap()
                 val (rows, index, storage) = withContext(Dispatchers.IO) {
                     val indexed = if (canScan) readSongs(app) else emptyList()
                     // MediaStore uses seconds. For SAF documents the persisted grant records the import time.
@@ -479,7 +589,9 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                         runCatching { readImportedSong(app, uri) }.getOrNull()?.copy(added = addedAt[uri] ?: 0L)
                     }
                     if (manual) check(canScan && documents.size == imported.size)
-                    val result = (indexed + documents).distinctBy(Song::id)
+                    val result = (indexed + documents).distinctBy(Song::id).map { song ->
+                        revisions[song.id]?.let { song.copy(metadataRevision = it) } ?: song
+                    }
                     Triple(result, result.associateBy { it.id }, measureMusicFiles(app, indexed, documents,
                         canScan, documents.size != imported.size))
                 }
@@ -494,6 +606,11 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                     queue = emptyList()
                     controller?.clearMediaItems()
                 }
+                // Replace only presentation metadata for existing media IDs. Do not
+                // reset the active controller, queue order, position, or playback.
+                current?.id?.let(index::get)?.let(::selectTrack)
+                queue = queue.map { index[it.id] ?: it }
+                actionSong?.id?.let(index::get)?.let { actionSong = it }
                 if (current != null) connect()
                 if (manual && isActive) android.widget.Toast.makeText(app, musicScanMessage(before, index),
                     android.widget.Toast.LENGTH_SHORT).show()
@@ -516,7 +633,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
             else try {
                 val player = future.get()
                 controller = player
-                player.volume = volume
                 player.setPlaybackSpeed(speed)
                 player.addListener(this)
                 queue = (0 until player.mediaItemCount).mapNotNull { byId[player.getMediaItemAt(it).mediaId] }

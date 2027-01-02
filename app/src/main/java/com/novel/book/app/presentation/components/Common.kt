@@ -99,6 +99,7 @@ fun CoverArt(
     progress: Float? = null,
     bookUrl: String? = null,
     asynchronousFallback: Boolean = false,
+    contentScale: ContentScale = ContentScale.Crop,
     onArtwork: ((android.graphics.Bitmap?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -157,7 +158,7 @@ fun CoverArt(
                 onSuccess = { result -> onArtwork?.invoke((result.result.drawable as? BitmapDrawable)?.bitmap) },
                 onError = { onArtwork?.invoke(null) },
                 contentDescription = label,
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
                 modifier = Modifier.matchParentSize(),
             )
         }
@@ -217,6 +218,7 @@ fun CoverArt(
     sizeHintPx: Int = 256,
     shape: Shape = RoundedCornerShape(corner),
     asynchronousFallback: Boolean = false,
+    contentScale: ContentScale = ContentScale.Crop,
     onArtwork: ((android.graphics.Bitmap?) -> Unit)? = null,
 ) {
     CoverArt(
@@ -230,6 +232,7 @@ fun CoverArt(
         onArtwork = onArtwork,
         bookUrl = story.storyUrl ?: story.chapterUrl,
         asynchronousFallback = asynchronousFallback,
+        contentScale = contentScale,
         shape = shape,
         progress = if (showProgressBar && story.progress > 0f) story.progress else null,
     )

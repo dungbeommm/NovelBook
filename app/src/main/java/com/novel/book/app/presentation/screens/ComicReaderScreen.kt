@@ -61,7 +61,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -128,7 +127,6 @@ import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
@@ -1413,7 +1411,7 @@ private fun ComicReaderSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val autoBrightness = ui.comicBrightness < 0f
-    ReaderBottomSheet(
+    ReaderBottomSheet(scrollBody = true,
         show = true,
         onDismissRequest = onDismiss,
         title = "Cài đặt đọc truyện tranh",
@@ -1423,10 +1421,9 @@ private fun ComicReaderSettingsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 560.dp)
-                .verticalScroll(rememberScrollState())
+                .then(com.novel.book.app.presentation.LocalSheetScroll.current ?: Modifier.verticalScroll(rememberScrollState()))
                 .padding(bottom = 16.dp),
         ) {
-            SmallTitle(text = "Chế độ đọc")
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     ReaderDropdownPreference(
@@ -1470,7 +1467,6 @@ private fun ComicReaderSettingsSheet(
                 }
             }
 
-            SmallTitle(text = "Hiển thị & Màn hình")
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     SwitchPreference(
@@ -1524,7 +1520,6 @@ private fun ComicReaderSettingsSheet(
                 }
             }
 
-            SmallTitle(text = "Định hướng màn hình")
             Card(modifier = Modifier.fillMaxWidth()) {
                 ReaderDropdownPreference(
                     title = "Hướng màn hình",

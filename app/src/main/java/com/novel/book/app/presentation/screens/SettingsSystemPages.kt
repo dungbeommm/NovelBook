@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -60,14 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.novel.book.app.presentation.motion.readerTabSwipe
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookMahoaCodec
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
@@ -90,7 +85,6 @@ import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
 import com.novel.book.app.presentation.components.ReaderSearchHeaderField
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
 import com.novel.book.app.presentation.components.searchHeaderPosition
-import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
 import com.novel.book.app.presentation.installNovelBookRepoItem
@@ -125,12 +119,12 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import com.novel.book.app.presentation.components.PreciseSliderPreference
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
@@ -200,6 +194,8 @@ internal fun SettingsStoragePage(
     )
     var selectedBand by rememberSaveable { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var privacyOpen by remember { mutableStateOf(false) }
+    if (privacyOpen) BrowserPrivacyDialog(vm, { privacyOpen = false }) { message = it }
 
     SettingsStatusToastEffect(message = message, onShown = { message = null })
     LazyColumn(
@@ -283,11 +279,7 @@ internal fun SettingsStoragePage(
                         title = "Xoá dữ liệu trình duyệt",
                         summary = "Lịch sử, cookie và bộ nhớ đệm",
                         titleColor = BasicComponentDefaults.titleColor(color = colors.error),
-                        enabled = storage.browserDataBytes > 0L,
-                        onClick = {
-                            vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
-                            message = "Đã xoá dữ liệu trình duyệt"
-                        },
+                        onClick = { privacyOpen = true },
                     )
                 }
             }
@@ -364,6 +356,14 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
     var includeSettings by remember { mutableStateOf(true) }
     var restoreSheetOpen by remember { mutableStateOf(false) }
     var localMsg by remember { mutableStateOf<String?>(null) }
+    var deletingBackup by remember { mutableStateOf<com.novel.book.app.model.DriveBackupEntry?>(null) }
+    deletingBackup?.let { entry ->
+        com.novel.book.app.presentation.ReaderDeleteDialog("Xóa bản sao lưu?", entry.name, { deletingBackup = null }) {
+            deletingBackup = null
+            vm.deleteLocalBackup(entry.id)
+            localMsg = "Đã xóa bản sao lưu ${entry.name}"
+        }
+    }
     val backupScope = rememberCoroutineScope()
     val googleFlow = rememberGoogleAccountFlow(vm, ui) { msg -> localMsg = msg }
 
@@ -584,8 +584,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                                     },
                                     endActions = {
                                         IconButton(onClick = {
-                                            vm.deleteLocalBackup(entry.id)
-                                            localMsg = "Đã xoá bản sao lưu cục bộ"
+                                            deletingBackup = entry
                                         }) {
                                             Icon(ReaderIcons.Delete, "Xoá", tint = cs.onSurfaceVariantActions)
                                         }
@@ -597,6 +596,24 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BrowserPrivacyDialog(vm: PlayerViewModel, close: () -> Unit, report: (String) -> Unit) {
+    var history by remember { mutableStateOf(false) }
+    var cookies by remember { mutableStateOf(false) }
+    var cache by remember { mutableStateOf(true) }
+    com.novel.book.app.presentation.ReaderDeleteDialog("Xóa dữ liệu trình duyệt?",
+        if (cookies) "Xóa cookie sẽ đăng xuất bạn khỏi các trang web." else "Chỉ các mục được chọn sẽ bị xóa.",
+        close, enabled = history || cookies || cache, options = {
+            BackupCheckboxRow("Lịch sử duyệt web", history) { history = it }
+            BackupCheckboxRow("Cookie và phiên đăng nhập", cookies) { cookies = it }
+            BackupCheckboxRow("Bộ nhớ đệm WebView", cache) { cache = it }
+        }) {
+        vm.clearBrowserPrivacyData(history, cookies, cache)
+        close()
+        report("Đã xóa dữ liệu duyệt web đã chọn")
     }
 }
 
@@ -628,12 +645,12 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
     var activeSheet by remember { mutableStateOf<String?>(null) }
     var privacyMsg by remember { mutableStateOf<String?>(null) }
 
-    val searchEngineLabel = when (ui.browserSearchEngine.lowercase()) {
-        "duckduckgo" -> "DuckDuckGo"
-        "bing" -> "Bing"
-        "brave" -> "Brave"
-        else -> "Google"
+    val searchEngines = remember {
+        listOf("google" to "Google", "duckduckgo" to "DuckDuckGo", "bing" to "Bing", "brave" to "Brave")
     }
+    val selectedSearchEngine = searchEngines.indexOfFirst {
+        ui.browserSearchEngine.equals(it.first, ignoreCase = true)
+    }.coerceAtLeast(0)
 
     SettingsStatusToastEffect(message = privacyMsg, onShown = { privacyMsg = null })
     LazyColumn(
@@ -668,19 +685,23 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Chung")
                 SettingsPreferenceGroup {
-                    SettingsGroupedTile(
+                    ReaderDropdownPreference(
                         title = "Công cụ tìm kiếm",
-                        subtitle = searchEngineLabel,
-                        shape = RectangleShape,
-                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
-                        onClick = { activeSheet = "search" },
+                        items = searchEngines.map { it.second },
+                        selectedIndex = selectedSearchEngine,
+                        onSelectedIndexChange = { vm.setBrowserSearchEngine(searchEngines[it].first) },
                     )
-                    SettingsGroupedTile(
-                        title = "Kích thước chữ",
-                        subtitle = "${ui.browserTextZoom}%",
-                        shape = RectangleShape,
-                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
-                        onClick = { activeSheet = "zoom" },
+                    var zoomDraft by remember(ui.browserTextZoom) {
+                        mutableFloatStateOf(ui.browserTextZoom.coerceIn(70, 150).toFloat())
+                    }
+                    SliderPreference(
+                        title = "Cỡ chữ trang web",
+                        valueText = "${zoomDraft.roundToInt()}%",
+                        value = zoomDraft,
+                        onValueChange = { zoomDraft = it },
+                        onValueChangeFinished = { vm.setBrowserTextZoom(zoomDraft.roundToInt()) },
+                        valueRange = 70f..150f,
+                        steps = 15,
                     )
                     SettingsToggleTile(
                         title = "Khôi phục tab",
@@ -775,17 +796,16 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
-    if (activeSheet != null) {
+    if (activeSheet == "clear_privacy") {
+        BrowserPrivacyDialog(vm, { activeSheet = null }) { privacyMsg = it }
+    } else if (activeSheet != null) {
         ReaderBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
             onDismissRequest = { activeSheet = null },
             title = when (activeSheet) {
-                "search" -> "Công cụ tìm kiếm"
-                "zoom" -> "Kích thước chữ trình duyệt"
                 "filters" -> "Bộ lọc quảng cáo"
                 "permissions" -> "Quyền trang web"
-                "clear_privacy" -> "Xoá dữ liệu duyệt web"
                 "dns" -> "DNS tích hợp"
                 else -> null
             },
@@ -799,61 +819,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when (activeSheet) {
-                    "search" -> {
-                        val engines = listOf("google" to "Google", "duckduckgo" to "DuckDuckGo", "bing" to "Bing", "brave" to "Brave")
-                        SettingsPreferenceGroup {
-                            engines.forEachIndexed { idx, (id, label) ->
-                                SettingsRadioTile(
-                                    title = label,
-                                    selected = ui.browserSearchEngine.equals(id, ignoreCase = true),
-                                    shape = RectangleShape,
-                                    onClick = {
-                                        vm.setBrowserSearchEngine(id)
-                                        activeSheet = null
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    "zoom" -> {
-                        var zoomDraft by remember(ui.browserTextZoom) {
-                            mutableFloatStateOf(ui.browserTextZoom.coerceIn(70, 150).toFloat())
-                        }
-                        PreciseSliderPreference(
-                            title = "Tỉ lệ hiển thị",
-                            valueText = { "${it.roundToInt()}%" },
-                            defaultValue = 100f,
-                            inputUnit = "%",
-                            insideMargin = PaddingValues(vertical = 8.dp),
-                            value = zoomDraft,
-                            onValueChange = { zoomDraft = it },
-                            onValueChangeFinished = { vm.setBrowserTextZoom(zoomDraft.roundToInt()) },
-                            valueRange = 70f..150f,
-                            steps = 15,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(85, 100, 115, 130, 150).forEach { pct ->
-                                val active = zoomDraft.roundToInt() == pct
-                                Surface(
-                                    onClick = {
-                                        zoomDraft = pct.toFloat()
-                                        vm.setBrowserTextZoom(pct)
-                                    },
-                                    modifier = Modifier.weight(1f).height(36.dp),
-                                    shape = CircleShape,
-                                    color = if (active) cs.primary else cs.surfaceVariant,
-                                    contentColor = if (active) cs.onPrimary else cs.onSurface,
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("$pct%", style = MiuixTheme.textStyles.footnote2)
-                                    }
-                                }
-                            }
-                        }
-                    }
                     "filters" -> {
                         val filters = listOf(
                             Triple("easylist", "EasyList", "Chặn quảng cáo quốc tế phổ biến"),
@@ -896,26 +861,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                                 onCheckedChange = { vm.setBrowserPermissions(allowPopups = it) },
                                 shape = RectangleShape,
                             )
-                        }
-                    }
-                    "clear_privacy" -> {
-                        var clrHistory by remember { mutableStateOf(true) }
-                        var clrCookies by remember { mutableStateOf(true) }
-                        var clrCache by remember { mutableStateOf(true) }
-                        BackupCheckboxRow("Lịch sử duyệt web", clrHistory) { clrHistory = it }
-                        BackupCheckboxRow("Cookie & phiên đăng nhập", clrCookies) { clrCookies = it }
-                        BackupCheckboxRow("Bộ nhớ đệm WebView", clrCache) { clrCache = it }
-                        Button(
-                            onClick = {
-                                vm.clearBrowserPrivacyData(clrHistory, clrCookies, clrCache)
-                                activeSheet = null
-                                privacyMsg = "Đã xoá dữ liệu duyệt web đã chọn"
-                            },
-                            enabled = clrHistory || clrCookies || clrCache,
-                            colors = readerModalButtonColors(GlassDialogButtonRole.Destructive),
-                            modifier = Modifier.fillMaxWidth().height(46.dp),
-                        ) {
-                            Text("Xoá dữ liệu đã chọn")
                         }
                     }
                     "dns" -> {

@@ -1,4 +1,4 @@
-// Adapted from Inefy-03/Melox, LyricPlaybackClock.kt @ 7bb07d1 (GPL-3.0). See third_party/melox.
+// Adapted from Melox LyricPlaybackClock.kt @ d19d5a1 (GPL-3.0). See third_party/melox.
 // SPDX-License-Identifier: Apache-2.0
 package com.novel.book.app.presentation.melox
 
@@ -12,12 +12,16 @@ internal fun LyricsDocument.lyricFrameDeadline(
     mode: LyricAnimationMode,
     advance: Boolean,
     hasTimedWords: Boolean,
+    showTranslation: Boolean = true,
 ): Long {
     if (interludeAt(positionMs) != null) return 0L
     if (mode != LyricAnimationMode.NEVER) {
         val active = playbackFrame(positionMs, advance).activeLineIndices
         for (index in active.indices) {
-            if (mode.usesWordAnimation(lines[active[index]].words.isNotEmpty(), hasTimedWords)) return 0L
+            val line = lines[active[index]]
+            if (mode.usesWordAnimation(line.hasWordTiming, hasTimedWords) ||
+                showTranslation && line.translations.any { it.words.isNotEmpty() }
+            ) return 0L
         }
     }
     return nextPlaybackBoundary(positionMs, advance)

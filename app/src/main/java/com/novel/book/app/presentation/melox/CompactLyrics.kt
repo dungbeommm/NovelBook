@@ -1,4 +1,4 @@
-// Adapted from Inefy-03/Melox, CompactLyrics.kt @ 7bb07d1 (GPL-3.0). See third_party/melox.
+// Adapted from Melox CompactLyrics.kt @ d19d5a1 (GPL-3.0). See third_party/melox.
 package com.novel.book.app.presentation.melox
 
 import android.util.LruCache
@@ -374,7 +374,7 @@ internal fun MiniPlayerLyrics(
             if (time == null) -1 else compactLyricIndexAtPosition(lines, time(), displayStarts)
         }
     }
-    val hasTimedWords = remember(lines) { lines.any { it.words.isNotEmpty() } }
+    val hasTimedWords = remember(lines) { lines.any { it.hasWordTiming } }
     CompactLyricCacheScope() {
         if (active && controls?.isPlaying == true) {
             val nextStart = displayStarts.getOrNull(index + 1)
@@ -424,7 +424,6 @@ internal fun PortraitArtworkWithLyrics(
     playback: PlaybackUiState,
     enabled: Boolean,
     lyricTextSizeSp: Int,
-    showReadings: Boolean,
     active: Boolean,
     showTranslation: Boolean,
     centerLyrics: Boolean,
@@ -462,10 +461,9 @@ internal fun PortraitArtworkWithLyrics(
     val density = LocalDensity.current
     val appLanguageTag = LocalConfiguration.current.locales[0].toLanguageTag()
     val document = displayedLyrics?.document
-    val hasTranslation = remember(document, showTranslation, showReadings, translationLanguage, appLanguageTag) {
+    val hasTranslation = remember(document, showTranslation, translationLanguage, appLanguageTag) {
         showTranslation && document?.lines?.any {
-            !it.isBackground && (!it.translationFor(translationLanguage, appLanguageTag).isNullOrBlank() ||
-                showReadings && !it.romanization.isNullOrBlank())
+            !it.isBackground && !it.translationFor(translationLanguage, appLanguageTag).isNullOrBlank()
         } == true
     }
     val lyricFontScale = lyricTextSizeSp / LYRIC_PRIMARY_FONT_SIZE_SP
@@ -529,7 +527,6 @@ internal fun PortraitArtworkWithLyrics(
                     typography, lyricFontScale,
                     frameDemand = frameDemand,
                     showTranslation = showTranslation,
-                    showReadings = showReadings,
                     centered = centerLyrics,
                     lyricBlurEnabled = lyricBlurEnabled,
                     animationMode = animationMode,
@@ -555,7 +552,6 @@ private fun CompactLyricsViewport(
     typography: LyricTypography,
     lyricFontScale: Float,
     showTranslation: Boolean,
-    showReadings: Boolean,
     centered: Boolean,
     lyricBlurEnabled: Boolean,
     animationMode: LyricAnimationMode,
@@ -576,10 +572,9 @@ private fun CompactLyricsViewport(
     val visibleRows = (focus - 2).coerceAtLeast(0)..(focus + 2).coerceAtMost(lines.lastIndex)
     val primaryStyle = typography.primary
     val captionGap = (LYRIC_TRANSLATION_GAP_DP * lyricFontScale).dp
-    val translations = remember(lines, visibleRows, showTranslation, showReadings, translationLanguage, appLanguageTag) {
+    val translations = remember(lines, visibleRows, showTranslation, translationLanguage, appLanguageTag) {
         visibleRows.map { row ->
-            val captions = compactArtworkTranslationLines(lines[row], showTranslation, translationLanguage, appLanguageTag)
-            if (showReadings) (lines[row].romanization?.lines().orEmpty() + captions).distinct() else captions
+            compactArtworkTranslationLines(lines[row], showTranslation, translationLanguage, appLanguageTag)
         }
     }
     val measurer = rememberTextMeasurer(cacheSize = 32)
@@ -608,7 +603,7 @@ private fun CompactLyricsViewport(
         with(density) { compactLyricRowTops(rowHeights.map { it.toPx() }, visibleRows.first, focus, 6.dp.toPx()) }
     }
     val resetKey = playback.playbackIteration to playback.positionDiscontinuityRevision
-    val hasTimedWords = remember(lines) { lines.any { it.words.isNotEmpty() } }
+    val hasTimedWords = remember(lines) { lines.any { it.hasWordTiming } }
     val blurEffects = remember { LruCache<Float, BlurEffect>(64) }
     val glyphOutset = with(density) { lyricGlyphOutsetPx(primaryStyle.lineHeight.toPx()).toDp() }
     BoxWithConstraints(
@@ -669,7 +664,7 @@ private fun CompactLyricsViewport(
                     val line = lines[row]
                     val focused = row == index
                     val rowHeight = rowHeights[localRow]
-                    val usesWordProgress = animationMode.usesWordAnimation(line.words.isNotEmpty(), hasTimedWords)
+                    val usesWordProgress = animationMode.usesWordAnimation(line.hasWordTiming, hasTimedWords)
                     val focusScale by rememberLyricFocusScale(focused)
                     val focusAlpha = rememberLyricFocusAlpha(focused)
                     val blurRadius = rememberLyricFocusBlur(lyricBlurEnabled, abs(row - focus))
@@ -714,7 +709,7 @@ private fun CompactLyricsViewport(
                             }) {
                                 captions.forEach { text ->
                                     CompactArtworkTranslationLine(line, text, typography.translation, color, time, focused, centered,
-                                        previewing, frameDemand)
+                                        previewing, frameDemand, animationMode, row < index)
                                 }
                             }
                         }
@@ -729,9 +724,16 @@ private fun CompactLyricsViewport(
 private fun CompactArtworkTranslationLine(line: LyricLine, text: String, style: TextStyle,
     color: Color, time: () -> Long, focused: Boolean, centered: Boolean, previewing: Boolean,
     frameDemand: MiniLyricFrameDemand,
+    animationMode: LyricAnimationMode,
+    completed: Boolean,
 ) {
-    val auxiliary = remember(line, text) { line.copy(text = text, words = emptyList(), romanizations = emptyList(), readings = emptyList()) }
-    CompactTimedLyricLine(auxiliary, style, color, time, LyricAnimationMode.NEVER, false,
+    val auxiliary = remember(line, text) {
+        val words = line.timedTranslations(text).singleOrNull()?.words.orEmpty()
+        line.copy(text = text, words = words, hasWordTiming = words.isNotEmpty(),
+            romanizations = emptyList(), readings = emptyList())
+    }
+    val mode = if (animationMode == LyricAnimationMode.NEVER) animationMode else LyricAnimationMode.CURRENT_LINE
+    CompactTimedLyricLine(auxiliary, style, color, time, mode, auxiliary.hasWordTiming, completed = completed,
         modifier = Modifier.fillMaxWidth(), centered = centered, focused = focused, previewing = previewing,
         artworkFrameDemand = frameDemand,
         textStartPadding = CompactLyricHorizontalEdgeFadeWidth,

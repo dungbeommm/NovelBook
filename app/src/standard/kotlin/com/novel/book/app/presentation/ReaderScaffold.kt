@@ -70,6 +70,7 @@ internal fun ReaderScaffold(
     }
     val navigationItems = readerNavigationItems(ui.videoUnlocked, LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked))
     val wide = useReaderWideLayout()
+    val showRail = wide && navigationVisible
     val surface = MiuixTheme.colorScheme.surface
     val pageSurface = if (wide) wallpaperSurfaceColor(surface) else surface
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
@@ -82,8 +83,8 @@ internal fun ReaderScaffold(
     SideEffect { if (dockSearch.visible) retainedSearch = dockSearch }
     val displayedSearch = if (dockSearch.visible) dockSearch else retainedSearch
     Row(Modifier.fillMaxSize()) {
-        if (wide && navigationVisible) {
-            NavigationRail(expanded = windowWidth >= 1200.dp, color = pageSurface) {
+        if (showRail) {
+            NavigationRail(modifier = Modifier.navigationMotion(rail = true), expanded = windowWidth >= 1200.dp, color = pageSurface) {
                 navigationItems.forEachIndexed { index, (_, item) ->
                     NavigationRailItem(
                         selected = !searchOpen && selectedPage == index,
@@ -187,7 +188,8 @@ internal fun ReaderScaffold(
                 Box(Modifier.fillMaxSize()) {
                     val bottomInset = padding.calculateBottomPadding()
                     val sessionInset = if (miniContent != null) ui.sessionDockInset(wide) else 0.dp
-                    CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + sessionInset)) {
+                    CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + sessionInset),
+                        LocalDockRailFraction provides { if (showRail) 1f else 0f }) {
                         content(PaddingValues(
                             start = if (wide) 0.dp else padding.calculateStartPadding(direction),
                             end = padding.calculateEndPadding(direction),

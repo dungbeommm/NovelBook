@@ -40,7 +40,7 @@ internal fun embeddedLyrics(context: Context, song: Song, ttmlFirst: Boolean = f
 internal fun chooseLyrics(tags: Map<String, Array<String>>, ttmlFirst: Boolean = false): String? =
     tags.entries.asSequence().filter { (key, _) ->
         val name = key.uppercase().substringAfter("TXXX:").replace("_", "").replace(" ", "")
-        name in setOf("LYRICS", "LYRIC", "SYNCEDLYRICS", "UNSYNCEDLYRICS", "USLT", "SYLT", "TTML", "TTMLLYRICS")
+        name in setOf("LYRICS", "LYRIC", "SYNCEDLYRICS", "UNSYNCEDLYRICS", "USLT", "SYLT", "TTML", "TTMLLYRICS", "YRC", "KRC", "QRC", "LYS")
     }.flatMap { it.value.asSequence() }.filter { it.isNotBlank() && it.length <= 256_000 }
         .maxByOrNull {
             when {
@@ -50,8 +50,8 @@ internal fun chooseLyrics(tags: Map<String, Array<String>>, ttmlFirst: Boolean =
             }
         }
 
-internal fun companionLyrics(context: Context, song: Song, folder: String?, ttmlFirst: Boolean = false): String? = runCatching {
-    val tree = Uri.parse(folder ?: return null)
+internal fun companionFiles(context: Context, song: Song, folder: String?): Map<String, Uri> = runCatching {
+    val tree = Uri.parse(folder ?: return emptyMap())
     val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
     val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
     val stem = song.filename.substringBeforeLast('.')
@@ -65,11 +65,8 @@ internal fun companionLyrics(context: Context, song: Song, folder: String?, ttml
             }
         }
     }
-    val order = if (ttmlFirst) listOf("ttml", "lrc", "spl") else listOf("lrc", "spl", "ttml")
-    (order + listOf("srt", "vtt", "txt")).firstNotNullOfOrNull { ext ->
-        files[ext]?.let { runCatching { readLyricText(context, it) }.getOrNull() }
-    }
-}.getOrNull()
+    files.toMap()
+}.getOrDefault(emptyMap())
 
 private fun ttmlMillis(value: String): Long? {
     if (value.endsWith("ms")) return value.dropLast(2).toLongOrNull()?.takeIf { it in 0..59999999 }

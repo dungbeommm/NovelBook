@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassCompactTopAppBar
+import androidx.compose.ui.unit.Dp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
@@ -75,6 +77,7 @@ internal fun ReaderTopAppBar(
     titleAlpha: () -> Float = { 1f },
     backgroundAlpha: () -> Float = { 1f },
     contentScrolled: Boolean? = null,
+    expandedContent: (@Composable () -> Unit)? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
     if (useMiuixGlass()) {
@@ -89,6 +92,7 @@ internal fun ReaderTopAppBar(
             titleAlpha = titleAlpha,
             backgroundAlpha = backgroundAlpha,
             contentScrolled = contentScrolled,
+            expandedContent = expandedContent,
             bottomContent = bottomContent,
         )
         return
@@ -104,6 +108,24 @@ internal fun ReaderTopAppBar(
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     val barColor = color.copy(alpha = color.alpha * backgroundAlpha().coerceIn(0f, 1f))
     val headerBackground = Modifier.background(barColor)
+    if (expandedContent != null) {
+        GlassCompactTopAppBar(
+            title = title,
+            modifier = headerBackground.windowInsetsPadding(statusInsets),
+            titleColor = MiuixTheme.colorScheme.onSurface,
+            titleAlpha = titleAlpha,
+            subtitle = "",
+            scrollBehavior = scrollBehavior,
+            defaultWindowInsetsPadding = false,
+            navigationIcon = navigationIcon,
+            actions = spacedActions,
+            bottomContent = bottomContent,
+            expandedContent = expandedContent,
+            titleObstructionStart = { Dp.Unspecified },
+            titleStartProgress = { 0f },
+        )
+        return
+    }
     TopAppBar(
         modifier = headerBackground.windowInsetsPadding(statusInsets),
         title = title,

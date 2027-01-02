@@ -31,7 +31,7 @@ import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.LocalOverlayBackdrop
 import com.novel.book.app.presentation.LocalReaderBlurEnabled
-import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.components.PlayerBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.collectAsStateSafe
@@ -260,7 +260,7 @@ internal fun VideoStage(
             dismiss = { episodes = false }) { index ->
             if (index != state.index) vm.play(index)
         }
-        if (!preview && settings && state.error == null) ReaderBottomSheet(show = true, onDismissRequest = { settings = false }, title = "Tùy chọn phát") {
+        if (!preview && settings && state.error == null) PlayerBottomSheet("Tùy chọn phát", onDismiss = { settings = false }) {
             PlayerSheetColumn {
                 PlayerSheetCard {
                     if (state.streams.size > 1) ReaderDropdownPreference("Luồng phát", state.streams, state.stream, vm::stream)

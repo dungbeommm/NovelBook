@@ -44,6 +44,8 @@ import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -140,6 +142,44 @@ internal fun ReaderDropdownPreference(
     }
 }
 
+/** Melox OverlayDropdownMenu: a real preference hosted above the current sheet,
+ *  not the page's anchored-popup map behind the modal.
+ */
+@Composable
+internal fun ReaderSheetActionDropdown(
+    title: String,
+    entry: DropdownEntry,
+    startAction: (@Composable () -> Unit)? = null,
+    summary: String? = null,
+    enabled: Boolean = true,
+) {
+    if (useMiuixGlass() && !LocalInsideReaderWindow.current) {
+        GlassDropdownPreference(
+            title = title,
+            entry = entry,
+            backdrop = LocalModalSurfaceBackdrop.current ?: rememberDropdownBackdrop(),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            showValue = false,
+            startAction = startAction,
+            summary = summary,
+        )
+    } else {
+        ReaderControlSink {
+            WindowDropdownPreference(
+                title = title,
+                entry = entry,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
+                showValue = false,
+                startAction = startAction,
+                summary = summary,
+                maxHeight = 320.dp,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun ReaderSourceDropdownPreference(title: String, options: List<ReaderMenuAction>, enabled: Boolean) {
     if (useMiuixGlass()) {
@@ -201,6 +241,8 @@ internal fun ReaderBottomSheet(
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     modifier: Modifier = Modifier,
     enableNestedScroll: Boolean = true,
+    scrollBody: Boolean = false,
+    progressiveHeader: Boolean = true,
     endAction: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -210,8 +252,10 @@ internal fun ReaderBottomSheet(
     val safeContent: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets)) { content() }
     }
-    if (useMiuixGlass()) {
+    if (useMiuixGlass() && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()) {
         GlassReaderBottomSheet(
+            scrollBody = scrollBody,
+            progressiveHeader = progressiveHeader,
             show = show,
             onDismissRequest = onDismissRequest,
             title = title,
