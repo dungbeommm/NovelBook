@@ -39,6 +39,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.MutableState
+import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
+import com.novel.book.app.presentation.components.ReaderSearchHeaderField
+import com.novel.book.app.presentation.components.ReaderSearchHeaderState
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.searchHeaderPosition
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -343,7 +350,7 @@ internal fun SettingsScreen(
     navigator: NavController,
     standaloneRoot: String? = null,
     onRootDrawn: (() -> Unit)? = null,
-    rootContent: (@Composable (@Composable (Modifier, Dp) -> Unit) -> Unit)? = null,
+    rootContent: (@Composable (SettingsSearchState, @Composable (Modifier, Dp) -> Unit) -> Unit)? = null,
 ) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
@@ -464,10 +471,12 @@ internal fun SettingsScreen(
             onBack = navigateBack,
             onRootDrawn = onRootDrawn,
         ) { route ->
-            if (route == null && rootContent != null) {
-                rootContent { modifier, headerInset ->
+            val search = if (route == null) rememberSettingsSearch() else null
+            if (search != null && rootContent != null) {
+                rootContent(search) { modifier, headerInset ->
                     CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
                         SettingsRootPage(
+                            search = search,
                             modifier = modifier,
                             profile = ui.googleProfile,
                             onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
@@ -548,7 +557,10 @@ internal fun SettingsScreen(
                     onBack = if (route != null) navigateBack else null,
                     navigationEnabled = canNavigate,
                     expandable = true,
+                    scrollBehavior = search?.header?.scrollBehavior ?: MiuixScrollBehavior(),
+                    bottomContent = search?.let { state -> { state.Field() } },
                     actions = {
+                        search?.Action()
                         if (route == SettingsRoute.STORAGE) {
                             ReaderGlassHeaderButton(onClick = { showStorageReminder = true }) {
                                 Icon(ReaderIcons.Edit, "Chỉnh ngưỡng nhắc dung lượng")
@@ -583,6 +595,7 @@ internal fun SettingsScreen(
                 ) { scrollModifier ->
                     when (route) {
                         null -> SettingsRootPage(
+                            search = requireNotNull(search),
                             modifier = scrollModifier,
                             profile = ui.googleProfile,
                             onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
@@ -788,17 +801,64 @@ private val settingsSearchIndex by lazy {
     }
 }
 
+internal class SettingsSearchState(
+    val list: LazyListState,
+    val header: ReaderSearchHeaderState,
+    val query: MutableState<String>,
+    val close: () -> Unit,
+) {
+    @Composable
+    fun Action() {
+        ReaderSearchHeaderAction(header) { open ->
+            ReaderGlassHeaderButton(onClick = open) {
+                Icon(ReaderIcons.Search, "Tìm kiếm cài đặt")
+            }
+        }
+    }
+
+    @Composable
+    fun Field() {
+        BackHandler(header.isSearching || query.value.isNotEmpty()) { close() }
+        ReaderSearchHeaderField(header) {
+            ReaderSearchField(
+                query = query.value,
+                onQueryChange = { query.value = it },
+                label = "Tìm kiếm cài đặt",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
+                headerState = header,
+                onCancel = close,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun rememberSettingsSearch(): SettingsSearchState {
+    val list = rememberLazyListState()
+    val query = rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val header = rememberReaderSearchHeader(MiuixScrollBehavior()) { list.searchHeaderPosition() }
+    return remember(list, header, query, focus, keyboard) {
+        SettingsSearchState(list, header, query) {
+            keyboard?.hide()
+            focus.clearFocus(force = true)
+            header.close()
+            query.value = ""
+        }
+    }
+}
+
 @Composable
 private fun SettingsRootPage(
+    search: SettingsSearchState,
     modifier: Modifier,
     profile: GoogleProfile,
     onEditProfile: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
     val updateTag = LocalAppUpdateState.current.update?.tag
-    var query by rememberSaveable { mutableStateOf("") }
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
+    val query by search.query
     val canSetWallpaper = LocalReaderWallpaper.current != null
     val matches = remember(query, canSetWallpaper) {
         val words = TitleMatcher.normalize(query).split(' ').filter(String::isNotBlank)
@@ -809,13 +869,9 @@ private fun SettingsRootPage(
             }
             .map(SettingsSearchRecord::category)
     }
-    val closeSearch = {
-        keyboard?.hide()
-        focus.clearFocus(force = true)
-        query = ""
-    }
+    val closeSearch = search.close
     val wide = useReaderWideLayout()
-    val listState = rememberLazyListState()
+    val listState = search.list
     val minimumColumnWidth = SettingsMinColumnWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val availableWidth = (maxWidth - SettingsOuterPadding * 2).coerceAtLeast(0.dp)
@@ -839,14 +895,6 @@ private fun SettingsRootPage(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "root_settings_search") {
-                ReaderSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    label = "Tìm kiếm cài đặt",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             if (query.isNotBlank()) {
                 if (matches.isEmpty()) {
                     item(key = "settings_empty") {

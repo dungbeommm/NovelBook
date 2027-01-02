@@ -251,21 +251,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     private fun save(key: String, list: List<String>) = prefs.edit().putString(key, list.joinToString("\n")).apply()
     var hiddenIds by mutableStateOf(ids("hidden_tracks").toSet())
         private set
-    var playlistNames by mutableStateOf(ids("playlist_names"))
-        private set
-    var playlistFilter by mutableStateOf<String?>(null)
-    var playlistRevision by mutableIntStateOf(0)
-        private set
-
-    fun playlist(name: String) = ids("playlist:$name")
-    fun addToPlaylist(name: String, song: Song) {
-        if (name.isBlank()) return
-        val updated = (playlist(name) + song.id).distinct()
-        playlistNames = (playlistNames + name).distinct()
-        prefs.edit().putString("playlist_names", playlistNames.joinToString("\n"))
-            .putString("playlist:$name", updated.joinToString("\n")).apply()
-        playlistRevision++
-    }
 
     fun hideSong(song: Song) {
         hiddenIds = hiddenIds + song.id
@@ -281,8 +266,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         save("imported", ids("imported") - song.id)
         save("recent", ids("recent") - song.id)
         recent = recent.filterNot { it.id == song.id }
-        playlistNames.forEach { name -> save("playlist:$name", playlist(name) - song.id) }
-        playlistRevision++
         refresh()
     }
 

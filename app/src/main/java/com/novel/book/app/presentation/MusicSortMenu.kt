@@ -105,16 +105,6 @@ internal fun MusicSortMenu(music: LocalMusic, folderTracks: Boolean = false, det
             }
         }
         val libraryActions = buildList {
-            music.playlistNames.forEach { name ->
-                add(DropdownItem(
-                    text = "Danh sách phát · $name",
-                    onClick = {
-                        music.category = 0
-                        music.query = ""
-                        music.playlistFilter = name
-                    },
-                ))
-            }
             if (music.hiddenIds.isNotEmpty()) {
                 add(DropdownItem(
                     text = "Hiện lại ${music.hiddenIds.size} bài đã ẩn",

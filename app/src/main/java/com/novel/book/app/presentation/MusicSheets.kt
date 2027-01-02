@@ -205,6 +205,7 @@ internal const val LYRICS_TRANSLATION = "Bản dịch và phiên âm"
 // Keep the controls used while listening here, with the upstream three-card grouping.
 @Composable
 private fun LyricsInterfacePreferences(music: LocalMusic) {
+    music.current?.let { TrackLyricsPreferences(music, it) }
     val duet = music.lyricState.isDuetForMedia(music.current?.id)
     PlayerSheetCard {
         SwitchPreference(title = "Căn trái tên bài hát", checked = music.optionEnabled("left"),

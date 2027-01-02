@@ -77,6 +77,7 @@ internal fun ReaderTopAppBar(
     titleAlpha: () -> Float = { 1f },
     backgroundAlpha: () -> Float = { 1f },
     contentScrolled: Boolean? = null,
+    clipToPageInsets: Boolean = false,
     expandedContent: (@Composable () -> Unit)? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
@@ -92,6 +93,7 @@ internal fun ReaderTopAppBar(
             titleAlpha = titleAlpha,
             backgroundAlpha = backgroundAlpha,
             contentScrolled = contentScrolled,
+            clipToPageInsets = clipToPageInsets,
             expandedContent = expandedContent,
             bottomContent = bottomContent,
         )

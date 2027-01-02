@@ -119,7 +119,6 @@ internal fun MusicHeader(music: LocalMusic, header: ReaderSearchHeaderState, sea
     Column(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)) {
         ReaderFilterTabs(musicTabs, music.category, { index ->
             focus.clearFocus()
-            music.playlistFilter = null
             music.category = index
         }, Modifier.fillMaxWidth().padding(vertical = 6.dp), minWidth = 60.dp)
         if (searchOpen) {
@@ -313,7 +312,6 @@ internal fun MusicLibrary(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val category = music.category
-    val group = music.playlistFilter
     val query = music.query.trim()
     val grouping = music.browsingGroups
     val sort = if (grouping) music.groupSort else music.songSort
@@ -322,15 +320,14 @@ internal fun MusicLibrary(
     var importedOnly by rememberSaveable(music.granted) { mutableStateOf(false) }
     var deniedPermanently by rememberSaveable(music.granted) { mutableStateOf(false) }
     val access = musicAccess(music.granted, deniedPermanently, importedOnly && music.songs.isNotEmpty())
-    LaunchedEffect(category, group, query, sort, descending) {
+    LaunchedEffect(category, query, sort, descending) {
         if (category !in 1..2 || !grouping) list.scrollToItem(0)
     }
     BackHandler(activePage && music.detailRoutes.isEmpty() && !music.expanded && !music.queueVisible &&
-        (searchOpen || query.isNotEmpty() || group != null || importedOnly)) {
+        (searchOpen || query.isNotEmpty() || importedOnly)) {
         when {
             searchOpen -> onCloseSearch()
             query.isNotEmpty() -> music.query = ""
-            group != null -> { music.playlistFilter = null }
             else -> importedOnly = false
         }
     }
@@ -380,12 +377,8 @@ internal fun MusicLibrary(
         }
         return
     }
-    val rows = remember(music.songs, query, music.hiddenIds, music.playlistFilter, music.playlistRevision, grouping, category) {
-        val all = music.songs.filterNot { it.id in music.hiddenIds }
-        val library = music.playlistFilter?.let { name ->
-            val index = all.associateBy { it.id }
-            music.playlist(name).mapNotNull(index::get)
-        } ?: all
+    val rows = remember(music.songs, query, music.hiddenIds, grouping, category) {
+        val library = music.songs.filterNot { it.id in music.hiddenIds }
         if (query.isEmpty() || grouping && category in 1..2) library else library.filter {
             it.title.contains(query, true) || it.artist.contains(query, true) ||
                 it.album.contains(query, true) || it.albumArtist?.contains(query, true) == true ||
@@ -435,19 +428,13 @@ internal fun MusicLibrary(
         }
         map
     }
-    val headerCount = if (group != null || storage) 1 else 0
+    val headerCount = if (storage) 1 else 0
     val showIndex = query.isBlank() && index.isNotEmpty()
     Box(Modifier.fillMaxSize()) {
         ReaderPullToRefresh(scrollBehavior = header.scrollBehavior, busy = music.loading, enabled = music.granted,
             headerInset = top, onRefresh = music::pullRefresh) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
                 contentPadding = PaddingValues(end = if (showIndex && !grouping) 4.dp else 0.dp, top = top, bottom = bottom + 24.dp)) {
-                if (group != null) item {
-                    Row(Modifier.padding(horizontal = ReaderPageGutter), verticalAlignment = Alignment.CenterVertically) {
-                        ReaderIconButton(onClick = { music.playlistFilter = null }) { Icon(ReaderIcons.Back, "Trở lại") }
-                        Text(group, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
                 if (grouping) {
                     if (storage) item(key = "internal-storage") {
                         MusicFolderRow(StorageRoot, storageCount) { music.detailRoutes = listOf(MusicDetailRoute.Folder(StorageRoot)) }

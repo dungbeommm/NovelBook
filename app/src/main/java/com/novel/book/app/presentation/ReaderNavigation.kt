@@ -135,6 +135,7 @@ import com.novel.book.app.presentation.screens.RecentListeningSheet
 import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.presentation.screens.SettingsScreen
+import com.novel.book.app.presentation.screens.SettingsSearchState
 import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -367,7 +368,6 @@ internal fun ReaderNavigation(
                             MusicTrackActions(vm.music, selected) { category, _ ->
                                 vm.music.expanded = false
                                 vm.music.query = ""
-                                vm.music.playlistFilter = null
                                 vm.music.category = category
                                 val route = when (category) {
                                     3 -> MusicDetailRoute.Folder(selected.folderPath())
@@ -439,7 +439,7 @@ private fun ReaderNavigationContent(
     val musicAlbumGrid = rememberLazyGridState()
     val musicArtistList = rememberLazyListState()
     val musicHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
-        val page = vm.music.category to vm.music.playlistFilter
+        val page = vm.music.category
         when {
             vm.music.browsingGroups && vm.music.category == 1 -> musicAlbumGrid.searchHeaderPosition(page)
             vm.music.browsingGroups && vm.music.category == 2 -> musicArtistList.searchHeaderPosition(page)
@@ -914,9 +914,9 @@ private fun ReaderNavigationContent(
                         ui,
                         settingsNavigator,
                         onRootDrawn = if (waitForRootDraw && !rootDrawn) ({ rootDrawn = true }) else null,
-                    ) { settingsRoot ->
+                    ) { settingsSearch, settingsRoot ->
                         ReaderTabs(
-                            tabs, vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
+                            tabs, vm, ui, pager, navigationTarget, settingsNavigator, settingsSearch, settingsRoot,
                             Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
                             selectedLibraryStoryId = selectedLibraryStoryId.takeIf { libraryContextAvailable },
                             onSelectLibraryStory = { selectedLibraryStoryId = it },
@@ -1161,6 +1161,7 @@ private fun ReaderTabs(
     pager: PagerState,
     navigationTarget: MutableIntState,
     settingsNavigator: NavController,
+    settingsSearch: SettingsSearchState,
     settingsRoot: @Composable (Modifier, Dp) -> Unit,
     searchPreview: Modifier,
     selectedLibraryStoryId: String?,
@@ -1299,13 +1300,16 @@ private fun ReaderTabs(
                             Tab.SEARCH -> "Tìm kiếm"
                         },
                         scrollBehavior = if (headerTab == Tab.MUSIC) musicHeader.scrollBehavior
+                        else if (headerTab == Tab.SETTINGS) settingsSearch.header.scrollBehavior
                         else if (headerTab == Tab.VIDEO)
                             filmSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
+                        clipToPageInsets = headerTab == Tab.SETTINGS,
                         contentScrolled = if (headerTab == Tab.MUSIC) musicContentScrolled else null,
                         actions = {
                             when (headerTab) {
+                                Tab.SETTINGS -> settingsSearch.Action()
                                 Tab.MUSIC -> MusicActions(vm.music)
                                 Tab.HOME -> HomeTabActions(vm)
                                 Tab.LIBRARY -> if (selectedLibraryStoryId == null) LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
@@ -1313,7 +1317,9 @@ private fun ReaderTabs(
                             }
                         },
                         bottomContent = {
-                            if (headerTab == Tab.LIBRARY) {
+                            if (headerTab == Tab.SETTINGS) {
+                                settingsSearch.Field()
+                            } else if (headerTab == Tab.LIBRARY) {
                                 LibraryCategoryTabs(libraryCategory) { onSelectLibraryStory(null); libraryCategory = it }
                             } else if (headerTab == Tab.MUSIC) {
                                 MusicAlphabetIndexHeader(musicHeader.scrollBehavior, musicIndexTopBarHeight) {
@@ -1396,7 +1402,7 @@ private fun ReaderTabs(
                                         )
                                         Tab.SETTINGS -> settingsRoot(
                                             Modifier.fillMaxSize().consumeWindowInsets(padding)
-                                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                                .nestedScroll(settingsSearch.header.scrollBehavior.nestedScrollConnection),
                                             padding.calculateTopPadding(),
                                         )
                                         Tab.SEARCH -> Unit
