@@ -19,6 +19,7 @@ import com.novel.book.app.presentation.LocalMusicReveal
 import com.novel.book.app.presentation.PlayerRevealState
 import com.novel.book.app.presentation.PlayerInputOwner
 import com.novel.book.app.presentation.inputOwner
+import com.novel.book.app.presentation.islandOffset
 import com.novel.book.app.presentation.playerSheetDragTarget
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -68,7 +69,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -94,7 +94,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.opensMiniPlayer
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.comicChapterLabel
-import com.novel.book.app.presentation.readerBounds
+import com.novel.book.app.presentation.dockSourceBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
@@ -125,14 +125,12 @@ private fun Modifier.islandMotion(self: PlayerRevealState?, other: PlayerRevealS
     return layout { measurable, constraints ->
         val child = measurable.measure(constraints)
         layout(child.width, child.height) {
-            val left = coordinates?.positionInRoot()?.x ?: 0f
             child.placeWithLayer(0, 0) {
                 val peer = other?.takeIf { it.fromDock }?.motion
                 val window = peer?.target
-                translationX = if (peer == null || window == null) 0f else {
-                    val edge = if (right) window.right - left else window.left - left - size.width
-                    edge * com.novel.book.app.presentation.melox.easeOutCubic((peer.displayed() / .3f).coerceIn(0f, 1f))
-                }
+                val source = peer?.frozen?.panel ?: other?.dockBounds
+                translationX = if (peer == null || window == null || source == null) 0f
+                    else islandOffset(source, window, peer.displayed(), right)
             }
         }
     }.drawWithContent {
@@ -146,6 +144,7 @@ private fun Modifier.islandMotion(self: PlayerRevealState?, other: PlayerRevealS
     }.pointerInput(self, other) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (!self.fromDock && other?.fromDock != true) self.motion.prepared = true
             if ((self.fromDock && self.inputOwner() != PlayerInputOwner.MINI) ||
                 (other?.fromDock == true && other.motion.displayed() > 0f)) {
                 down.consume()
@@ -542,7 +541,7 @@ internal fun ReaderMiniPlayer(
                 !story.isComic && !ui.isTextReader
             val scale = if (portrait) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop
             CoverArt(story, contentScale = scale, modifier = Modifier.size(if (portrait) height * .74f else height, height).onGloballyPositioned {
-                reveal?.dockCover = it.readerBounds()
+                reveal?.dockCover = it.dockSourceBounds()
                 if (compact) reveal?.dockLabels = null
             }.then(modifier), corner = corner, sizeHintPx = 128)
         },
@@ -609,7 +608,7 @@ internal fun ReaderSessionMiniPlayer(
             artwork(Modifier.graphicsLayer { translationX = swipe.progress * 4.dp.toPx() },
                 if (wide) 44.dp else 36.dp, 6.dp)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            Box(Modifier.weight(1f).onGloballyPositioned { labelBounds?.invoke(it.readerBounds()) }.clipToBounds(),
+            Box(Modifier.weight(1f).onGloballyPositioned { labelBounds?.invoke(it.dockSourceBounds()) }.clipToBounds(),
                 contentAlignment = Alignment.CenterStart) {
                 if (smooth) {
                     for (side in 0..1) {
@@ -743,7 +742,8 @@ internal fun Modifier.miniPlayerSwipeUp(
         var distance = 0f
         detectMiniDrag(false, onDragStart = { distance = 0f; start() },
             onDelta = { delta ->
-                distance = (distance - delta).coerceAtLeast(0f)
+                val minimum = if (sheet?.dragging == true) -sheet.motion.start * sheet.motion.travel else 0f
+                distance = (distance - delta).coerceAtLeast(minimum)
                 move(distance)
             },
             onDragCancel = { release(false, 0f) },
@@ -761,12 +761,13 @@ internal fun Modifier.miniPlayerSwipeUp(
 internal fun Modifier.swipeUpToOpen(interactive: Boolean, canPreview: Boolean, onOpen: () -> Unit): Modifier {
     val reveal = LocalPlayerReveal.current
     return onGloballyPositioned { coordinates ->
-        reveal?.dockBounds = coordinates.readerBounds()
+        reveal?.dockBounds = coordinates.dockSourceBounds()
     }.captureMiniContent(reveal).miniPlayerSwipeUp(
         sheet = reveal,
         enabled = interactive,
         onStart = {
             if (canPreview && reveal != null) {
+                reveal.motion.freeze(reveal)
                 reveal.fromDock = true
                 reveal.motion.start = reveal.motion.progress()
                 reveal.dragDistance = 0f

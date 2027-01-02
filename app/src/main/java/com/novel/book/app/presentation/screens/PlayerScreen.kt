@@ -284,10 +284,14 @@ internal fun Modifier.pullDownPlayer(enabled: Boolean, onClose: () -> Unit): Mod
 
     fun move(delta: Float): Float {
         val previous = distance
-        distance = (previous + delta).coerceAtLeast(0f)
-        if (distance > 0f && reveal != null) {
+        val minimum = if (reveal?.dragging == true) (reveal.motion.start - 1f) * reveal.motion.travel else 0f
+        distance = (previous + delta).coerceAtLeast(minimum)
+        if (distance != 0f && reveal != null) {
+            if (!reveal.dragging) {
+                reveal.motion.freeze(reveal)
+                reveal.motion.start = reveal.motion.displayed()
+            }
             reveal.fromDock = reveal.dockBounds != null
-            if (!reveal.dragging) reveal.motion.start = reveal.motion.progress()
             reveal.draggingClosed = true
             reveal.dragDistance = distance
             reveal.released = false

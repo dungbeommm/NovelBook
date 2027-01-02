@@ -233,7 +233,7 @@ internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: B
                 AlbumArt(song, Modifier.fillMaxSize().onGloballyPositioned {
                     if (interactive) {
                         reveal.roundDock = true
-                        reveal.dockCover = it.readerBounds()
+                        reveal.dockCover = it.dockSourceBounds()
                         reveal.dockLabels = null
                     }
                 }, diameter / 2)
@@ -269,7 +269,7 @@ internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: B
         openList = { music.queueVisible = true },
         artwork = { modifier, size, corner -> AlbumArt(song, modifier.size(size).onGloballyPositioned {
             reveal.roundDock = false
-            reveal.dockCover = it.readerBounds()
+            reveal.dockCover = it.dockSourceBounds()
             if (compact) reveal.dockLabels = null
         }, if (music.appearance.cover == MusicCover.CIRCLE) size / 2 else corner) },
         mainAction = { size ->

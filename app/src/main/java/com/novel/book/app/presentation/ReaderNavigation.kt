@@ -222,6 +222,7 @@ internal suspend fun Animatable<Float, AnimationVector1D>.settlePlayer(
     }
 }
 
+internal val LocalDockRailFraction = staticCompositionLocalOf<() -> Float> { { 0f } }
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
 internal val LocalPlayerReveal = staticCompositionLocalOf<PlayerRevealState?> { null }
@@ -1512,7 +1513,7 @@ internal fun rememberPlayerPanel(
         } else {
             var initialVelocity = 0f
             if (reveal.released) {
-                val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
+                val dragAmount = (reveal.dragDistance / travel).coerceIn(-1f, 1f)
                 val dragFraction = (reveal.motion.start + if (reveal.draggingClosed) -dragAmount else dragAmount).coerceIn(0f, 1f)
                 fraction.snapTo(dragFraction)
                 initialVelocity = (-reveal.releaseVelocityPx / travel).coerceIn(-8f, 8f)
@@ -1528,13 +1529,6 @@ internal fun rememberPlayerPanel(
             val destination = if (open) 1f else 0f
             if (!ui.smoothAnimations) fraction.snapTo(destination)
             else if (frame != null && ui.backPreviewStyle != BackPreviewStyle.OFF) {
-                // Wait for the resident layout to produce its first recording before starting a tap.
-                if (open && fraction.value == 0f) {
-                    for (attempt in 0..3) {
-                        if (motion.ready) break
-                        androidx.compose.runtime.withFrameNanos { }
-                    }
-                }
                 fraction.animateTo(destination, spring(dampingRatio = 1f, stiffness = 360f,
                     visibilityThreshold = .5f / (host?.height ?: travel).coerceAtLeast(1f)), initialVelocity = initialVelocity)
             } else fraction.settlePlayer(destination, initialVelocity, ui.backPreviewStyle, opening = open)
@@ -1545,7 +1539,7 @@ internal fun rememberPlayerPanel(
         reveal.backReleaseFraction
             ?: currentBackProgress()?.let { fraction.value * (1f - it.coerceIn(0f, 1f)) }
             ?: if (reveal.dragging || reveal.released) {
-                val amt = (reveal.dragDistance / travel).coerceIn(0f, 1f)
+                val amt = (reveal.dragDistance / travel).coerceIn(-1f, 1f)
                 (reveal.motion.start + if (reveal.draggingClosed) -amt else amt).coerceIn(0f, 1f)
             } else {
                 fraction.value.coerceIn(0f, 1f)
@@ -1554,12 +1548,13 @@ internal fun rememberPlayerPanel(
     SideEffect {
         if (motion.target != host || !reveal.fromDock || open && !dragging && fraction.value >= .999f) motion.frozen = null
         if (frame != null && reveal.fromDock && motion.frozen == null && dock != null && (dragging || fraction.value < .999f || !open)) {
-            motion.frozen = SheetSource(dock, reveal.dockCover, reveal.dockLabels, reveal.roundDock)
+            motion.freeze(reveal)
         }
         if (!open && !dragging && fraction.value <= .001f && !reveal.released) {
             motion.atFull = false
-            motion.ready = false
+            if (motion.generation == null) motion.ready = false
         }
+        if (open || dragging) motion.prepared = true
         motion.opened = open
         reveal.motion.target = host
         reveal.motion.progress = readProgress
@@ -1610,11 +1605,13 @@ private fun ReaderPlayerLayer(
     val panelDark = if (layerVisible) panel.stableDark(flowDark, reveal, open) else flowDark
     PlayerFlowTheme(ui.colorMode, panelDark) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
-            if (layerVisible && story != null) {
+            val residentAudio = reveal.motion.prepared && reveal.motion.layer != null &&
+                story?.isComic == false && !ui.isTextReader && ui.comicImages.isEmpty()
+            if ((layerVisible || residentAudio) && story != null) {
                 val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
                 val dockCover = reveal.motion.frozen?.cover ?: reveal.dockCover?.takeIf { dock?.contains(it.center) == true }
                 val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
-                val audioProgress: () -> Float = if (frame != null) reveal.motion::displayed else ({ 1f })
+                val audioProgress: () -> Float = if (frame != null || !layerVisible) reveal.motion::displayed else ({ 1f })
                 // The karaoke action capsule samples the actual player background,
                 // not the wallpaper capture of the page underneath this player layer.
                 val capturePlayerBackdrop = open && (ui.isKaraoke || layout == PlayerLayout.WIDE_TWO_PANE) && !isReader &&

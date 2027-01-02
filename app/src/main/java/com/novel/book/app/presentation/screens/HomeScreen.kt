@@ -98,7 +98,9 @@ import com.novel.book.app.presentation.ReaderSourceDropdownPreference
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.LocalReaderPageHorizontalInsets
-import com.novel.book.app.presentation.useReaderWideLayout
+import com.novel.book.app.presentation.LocalDockRailFraction
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
@@ -763,12 +765,38 @@ internal fun landscapeBannerSize(
         if (music) total else 0)
 }
 
+internal data class LandscapePlacement(
+    val size: LandscapeBannerSize, val secondX: Int, val secondY: Int,
+    val albumX: Int, val width: Int, val height: Int,
+)
+
+internal fun landscapePlacement(width: Int, rowCap: Int, railCap: Int, gap: Int,
+    stories: Int, music: Boolean, railFraction: Float): LandscapePlacement {
+    val row = landscapeBannerSize(width, rowCap, gap, stories, music, false)
+    if (stories != 2) {
+        val x = if (stories == 1 && music) row.storyWidth + gap else row.storyWidth
+        return LandscapePlacement(row, 0, 0, x, x + row.album, maxOf(row.album, row.storyHeight))
+    }
+    val stack = landscapeBannerSize(width, railCap, gap, stories, music, true)
+    val t = railFraction.coerceIn(0f, 1f)
+    fun mix(a: Int, b: Int, fraction: Float) = (a + (b - a) * fraction).roundToInt()
+    val height = mix(row.storyHeight, stack.storyHeight * 2 + gap, t)
+    val span = mix(row.storyWidth * 2 + gap, stack.storyWidth, t)
+    // Separate vertically before sharing the same horizontal space, also in reverse.
+    val dy = mix(0, (height + gap + 1) / 2, (t * 2f).coerceAtMost(1f))
+    val dx = mix((span + gap + 1) / 2, 0, (t * 2f - 1f).coerceAtLeast(0f))
+    val album = if (music) height else 0
+    val albumX = span + if (music) gap else 0
+    return LandscapePlacement(LandscapeBannerSize(span - dx, height - dy, album),
+        dx, dy, albumX, albumX + album, height)
+}
+
 @Composable
 internal fun LandscapeResumeBanner(
     stories: List<Story>, song: Song?, vm: PlayerViewModel, ui: UiState, list: LazyListState,
     launch: HomeLaunchFrame, launching: Boolean, corner: Dp, open: (Story) -> Unit,
 ) {
-    val rail = useReaderWideLayout()
+    val railFraction = LocalDockRailFraction.current
     val insets = LocalReaderPageHorizontalInsets.current ?: WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
     val safe = WindowInsets.safeDrawing
     val window = LocalWindowInfo.current.containerSize
@@ -780,19 +808,20 @@ internal fun LandscapeResumeBanner(
         contentAlignment = Alignment.TopCenter) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val gapPx = with(density) { gap.roundToPx() }
-        val size = with(density) {
+        val frame = with(density) {
             val viewport = window.height - safe.getTop(this) - maxOf(safe.getBottom(this), bottom.roundToPx())
-            val cap = minOf((viewport * .78f).toInt(), (if (rail && stories.size == 2) 300.dp else 192.dp).roundToPx())
-            landscapeBannerSize(constraints.maxWidth, cap, gapPx, stories.size, song != null, rail)
+            val cap = (viewport * .78f).toInt().coerceAtLeast(0)
+            landscapePlacement(constraints.maxWidth, minOf(cap, 192.dp.roundToPx()),
+                minOf(cap, 300.dp.roundToPx()), gapPx, stories.size, song != null, railFraction())
         }
-        val stacked = rail && stories.size == 2
-        val height = if (stacked) size.storyHeight * 2 + gapPx else maxOf(size.storyHeight, size.album)
+        val size = frame.size
+        val height = frame.height
         val visible by remember(list, height) {
             derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < height }
         }
         val render = visible && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && ui.currentTab == Tab.HOME &&
             !ui.isPlayerOpen && !ui.storyDetail.isOpen && !vm.music.expanded && ui.standaloneSettingsRoute == null && ui.sheet == null
-        val cards: @Composable () -> Unit = {
+        Box(Modifier.size(with(density) { frame.width.toDp() }, with(density) { height.toDp() })) {
             stories.forEachIndexed { index, story ->
                 key(story.id, story.coverUrl) {
                     var art by remember { mutableStateOf(if (story.coverUrl.isNullOrBlank()) BannerArtwork(null) else null) }
@@ -801,7 +830,8 @@ internal fun LandscapeResumeBanner(
                     val coverHeight = cardHeight - inset * 2
                     val coverWidth = coverHeight * (2f / 3f)
                     val radius = (minOf(corner, cardHeight / 2) - inset).coerceIn(0.dp, coverWidth / 2)
-                    Box(Modifier.size(with(density) { size.storyWidth.toDp() }, cardHeight)
+                    Box(Modifier.absoluteOffset { if (index == 0) IntOffset.Zero else IntOffset(frame.secondX, frame.secondY) }
+                        .size(with(density) { size.storyWidth.toDp() }, cardHeight)
                         .readerPressClick { open(story) }.clip(shape)) {
                         PlayerBackdrop("story:${story.id}", story.coverUrl, art, render, ui.smoothAnimations && !launching,
                             Modifier.matchParentSize(), launch) { ready ->
@@ -810,20 +840,18 @@ internal fun LandscapeResumeBanner(
                         }
                         Row(Modifier.fillMaxSize().padding(inset), horizontalArrangement = Arrangement.spacedBy(inset)) {
                             CoverArt(story, modifier = Modifier.size(coverWidth, coverHeight), corner = radius,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                 sizeHintPx = 360, onArtwork = { art = BannerArtwork(it) })
                             BannerCaption(story, false, coverHeight < 100.dp, Modifier.weight(1f).fillMaxHeight())
                         }
                     }
                 }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(gap)) { cards() } else cards()
             if (song != null) key(song.id, song.artwork, song.metadataRevision) {
                 var caption by remember { mutableIntStateOf(0) }
                 var loaded by remember { mutableStateOf(false) }
                 LaunchedEffect(launch, loaded, caption) { launch.musicReady = loaded && caption > 0 }
-                Box(Modifier.size(with(density) { size.album.toDp() })
+                Box(Modifier.absoluteOffset { IntOffset(frame.albumX, 0) }.size(with(density) { size.album.toDp() })
                     .readerPressClick(onClickLabel = "Phát nhạc") { vm.music.playRecent(song) }.clip(shape)) {
                     GradientCoverArtwork(coverClearFraction(size.album, caption)) { modifier ->
                         AlbumArt(song, modifier, 0.dp) { loaded = true }

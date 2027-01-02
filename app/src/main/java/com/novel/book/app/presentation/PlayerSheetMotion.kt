@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
 import com.novel.book.app.presentation.melox.*
 
 internal fun playerSheetMiniContentAlpha(p: Float) = 1f - easeOutCubic((p / .3f).coerceIn(0f, 1f))
@@ -32,6 +33,11 @@ internal fun sheetArtworkFrame(source: Rect, target: Rect, progress: Float, land
     val bounds = sharedContainerRect(source, target, progress)
     if (landscape) return bounds
     return bounds.translate(path.center - bounds.center)
+}
+
+internal fun islandOffset(source: Rect, window: Rect, progress: Float, right: Boolean): Float {
+    val panel = sharedContainerRect(source, window, progress)
+    return if (right) panel.right - source.right else panel.left - source.left
 }
 
 internal fun playerNavigationOffset(source: Rect, target: Rect, progress: Float): Float {
@@ -63,6 +69,12 @@ internal fun playerSheetInputOwner(targetOpen: Boolean, dragging: Boolean, fromM
     else -> PlayerInputOwner.NONE
 }
 
+internal fun androidx.compose.ui.layout.LayoutCoordinates.dockSourceBounds(): Rect {
+    val start = localToRoot(androidx.compose.ui.geometry.Offset.Zero)
+    val end = localToRoot(androidx.compose.ui.geometry.Offset(size.width.toFloat(), size.height.toFloat()))
+    return Rect(start, end)
+}
+
 internal data class SheetSource(val panel: Rect, val cover: Rect?, val labels: Rect?, val round: Boolean)
 
 internal class PlayerSheetTransitionState {
@@ -72,9 +84,16 @@ internal class PlayerSheetTransitionState {
     var ready by mutableStateOf(false)
     var opened by mutableStateOf(false)
     var bar by mutableStateOf<(() -> Float)?>(null)
-    var material by mutableStateOf<(@Composable (Dp) -> Modifier)?>(null)
+    var material by mutableStateOf<(@Composable (Dp, Float) -> Modifier)?>(null)
+    var prepared by mutableStateOf(false)
     var color by mutableStateOf(androidx.compose.ui.graphics.Color.Transparent)
-    fun displayed() = if (ready) progress() else if (atFull) 1f else 0f
+    fun displayed() = progress().coerceIn(0f, 1f)
+
+    fun freeze(reveal: PlayerRevealState) {
+        if (frozen != null) return
+        val bounds = reveal.dockBounds ?: return
+        frozen = SheetSource(bounds, reveal.dockCover, reveal.dockLabels, reveal.roundDock)
+    }
 
     var miniSize by mutableStateOf(IntSize.Zero)
     var layer by mutableStateOf<GraphicsLayer?>(null)
@@ -162,14 +181,19 @@ internal fun Modifier.sheetHandoff(reveal: PlayerRevealState, panel: PlayerPanel
         val split = (snapshot?.labels ?: reveal.dockLabels)?.right?.minus(host.left) ?: art?.right ?: source.right
         val buttons = Rect(split, source.top, source.right, source.bottom)
         val dx = sharedMiniPlayerControlsTranslationX(source, animated, buttons)
+        val sx = source.width / layer.size.width
+        val sy = source.height / layer.size.height.coerceAtLeast(1)
+        fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRow() {
+            scale(sx, sy, androidx.compose.ui.geometry.Offset.Zero) { drawLayer(layer) }
+        }
         translate(source.left, animated.top) {
             if (snapshot?.round ?: reveal.roundDock) {
-                if (!sharedCover) drawLayer(layer)
+                if (!sharedCover) drawRow()
             } else {
                 val left = if (sharedCover && art != null) art.right - source.left else 0f
                 val right = split - source.left
-                if (right > left) clipRect(left = left, right = right) { drawLayer(layer) }
-                translate(dx, 0f) { clipRect(left = right) { drawLayer(layer) } }
+                if (right > left) clipRect(left = left, right = right) { drawRow() }
+                translate(dx, 0f) { clipRect(left = right) { drawRow() } }
             }
         }
     }

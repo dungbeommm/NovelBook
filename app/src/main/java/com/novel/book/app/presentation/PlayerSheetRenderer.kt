@@ -65,9 +65,19 @@ internal fun Modifier.recordSheet(part: SheetPart): Modifier {
 }
 
 @Composable
-private fun MovingMaterial(motion: PlayerSheetTransitionState, source: Rect, window: Rect, bar: Boolean) {
-    val p by remember(motion, bar) { derivedStateOf { motion.displayed().coerceAtMost(if (bar) .3f else .2f) } }
-    if (p <= .001f || p >= (if (bar) .3f else .2f)) return
+private fun MovingMaterial(motion: PlayerSheetTransitionState, source: Rect, window: Rect, bar: Boolean,
+    handoff: State<Float>) {
+    val p by remember(motion, bar, handoff) {
+        derivedStateOf {
+            val progress = motion.displayed()
+            when {
+                bar -> progress.coerceAtMost(.3f)
+                handoff.value >= 1f -> progress.coerceAtMost(.2f)
+                else -> progress
+            }
+        }
+    }
+    if (p <= .001f || (if (bar) p >= .3f else p >= .2f && handoff.value >= 1f)) return
     val bounds = sharedContainerRect(source, window, p)
     val radius = source.height * .5f * (1f - p)
     val corner = with(androidx.compose.ui.platform.LocalDensity.current) { radius.toDp() }
@@ -77,7 +87,10 @@ private fun MovingMaterial(motion: PlayerSheetTransitionState, source: Rect, win
             item.placeWithLayer(0, 0) {
                 translationX = bounds.left
                 translationY = bounds.top
-                alpha = if (bar) playerSheetMiniContentAlpha(p) else playerSheetBarAlpha(p)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                scaleX = bounds.width / item.width
+                scaleY = bounds.height / item.height
+                if (bar) alpha = playerSheetMiniContentAlpha(p)
             }
         }
     }
@@ -87,8 +100,8 @@ private fun MovingMaterial(motion: PlayerSheetTransitionState, source: Rect, win
     } else {
         val shape = RoundedCornerShape(corner)
         val glass = motion.material
-        Spacer(frame.then(if (glass != null) glass(corner)
-            else Modifier.shadow(4.dp, shape).background(motion.color, shape)))
+        Spacer(frame.then(if (glass != null) glass(corner, p)
+            else Modifier.shadow(4.dp * playerSheetBarAlpha(p), shape).background(motion.color, shape)))
     }
 }
 
@@ -98,9 +111,10 @@ internal fun PlayerSheetContentOverlay(
     reveal: PlayerRevealState, panel: PlayerPanelState, host: Rect?,
     shared: Boolean, immersive: Boolean, mediaKey: Any? = null, content: @Composable BoxScope.() -> Unit,
 ) {
-    val source = panel.frame
     val motion = reveal.motion
-    val active = source != null && host != null && panel.morphing
+    val parked = !panel.visible
+    val source = panel.frame ?: if (parked && host != null) reveal.dockBounds?.translate(-host.topLeft) else null
+    val active = source != null && host != null && (panel.morphing || parked)
     val background = rememberGraphicsLayer()
     val foreground = rememberGraphicsLayer()
     val art = rememberGraphicsLayer()
@@ -118,11 +132,19 @@ internal fun PlayerSheetContentOverlay(
     }
     val ready = frames != null && motion.generation === frames.generation && frames.generation.ready(shared) &&
         frames.generation.miniRecorded && motion.miniSize.width > 0 && motion.miniSize.height > 0
+    // Only delay the incoming pixels. Geometry, navigation and the two islands always use live drag.
+    val handoff = remember(frames) { androidx.compose.animation.core.Animatable(if (motion.atFull) 1f else 0f) }
+    LaunchedEffect(frames, ready) {
+        if (ready) {
+            if (motion.displayed() < .05f || motion.atFull) handoff.snapTo(1f)
+            else handoff.animateTo(1f, androidx.compose.animation.core.tween(90))
+        }
+    }
     SideEffect {
         motion.ready = ready
-        if (!active) motion.atFull = panel.visible
+        if (!active || parked) motion.atFull = panel.visible
     }
-    if (source != null && window != null && active) MovingMaterial(motion, source, window, false)
+    if (source != null && window != null && active) MovingMaterial(motion, source, window, false, handoff.asState())
     Box(Modifier.fillMaxSize().graphicsLayer {
         playerPanelMotion(source, host, if (active) motion.displayed() else panel.progress(), panel.travel)
     }) {
@@ -130,30 +152,32 @@ internal fun PlayerSheetContentOverlay(
             Box(Modifier.fillMaxSize().layout { measurable, constraints ->
                 val child = measurable.measure(constraints)
                 layout(child.width, child.height) {
-                    val mini = frames != null && ready && reveal.inputOwner() == PlayerInputOwner.MINI
+                    val mini = parked || frames != null && reveal.inputOwner() == PlayerInputOwner.MINI
                     val y = if (mini) child.height else 0
                     frames?.residentY = y
-                    child.place(0, y)
+                    if (!parked || frames != null && !ready) child.place(0, y)
                 }
             }, content = content)
         }
-        if (frames != null && source != null && window != null && (ready || motion.atFull)) {
-            if (!immersive) Spacer(Modifier.matchParentSize().sheetHandoff(reveal, panel, host, shared))
+        if (!parked && frames != null && source != null && window != null) {
+            if (!immersive) Spacer(Modifier.matchParentSize().sheetHandoff(reveal, panel, host, shared && ready))
             Canvas(Modifier.matchParentSize()) {
                 val p = motion.displayed()
+                if (!ready && !motion.atFull) return@Canvas
                 val bounds = sharedContainerRect(source, window, p)
                 val scale = bounds.width / window.width
                 withTransform({
                     translate(bounds.left, bounds.top)
                     scale(scale, scale, Offset.Zero)
                 }) {
-                    background.alpha = playerSheetBackgroundAlpha(p)
+                    background.alpha = playerSheetBackgroundAlpha(p) * handoff.value
                     drawLayer(background)
                     if (p > .1f) {
-                        foreground.alpha = playerSheetContentAlpha(p)
+                        foreground.alpha = playerSheetContentAlpha(p) * handoff.value
                         drawLayer(foreground)
                     }
                 }
+                art.alpha = handoff.value
                 if (shared && p > .001f) withTransform({
                     translate(frames.artOrigin.x, frames.artOrigin.y)
                 }) { drawLayer(art) }
@@ -161,5 +185,5 @@ internal fun PlayerSheetContentOverlay(
             if (immersive) Spacer(Modifier.matchParentSize().sheetHandoff(reveal, panel, host, shared))
         }
     }
-    if (source != null && window != null && active) MovingMaterial(motion, source, window, true)
+    if (source != null && window != null && active) MovingMaterial(motion, source, window, true, handoff.asState())
 }

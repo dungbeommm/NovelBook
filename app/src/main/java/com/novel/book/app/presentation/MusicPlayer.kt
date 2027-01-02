@@ -94,7 +94,7 @@ internal fun MusicPlayer(music: LocalMusic, ui: UiState, loaded: LoadedMusicArt?
     val host = viewport
     val panel = rememberPlayerPanel(host, reveal, music.expanded, ui)
     Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
-        if (!panel.visible) return@Box
+        if (!panel.visible && (!reveal.motion.prepared || reveal.motion.layer == null)) return@Box
         CompositionLocalProvider(LocalPlayerReveal provides reveal) {
             val panelDark = panel.stableDark(dark, reveal, music.expanded)
             PlayerFlowTheme(ui.colorMode, panelDark) {
@@ -138,7 +138,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
     val portrait = layout == PlayerLayout.PORTRAIT
     var slot by remember(layout) { mutableStateOf<Rect?>(null) }
     var thumbnail by remember(layout) { mutableStateOf<Rect?>(null) }
-    val morph = panel.morphing && host != null
+    val morph = (panel.morphing || !panel.visible) && host != null
     val lyricProgress = { if (portrait) (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f) else 0f }
     val forcedDark = dark.takeUnless { look.immersive == com.novel.book.app.model.DynamicFlowColorMode.ADAPTIVE }
     val backdrops = rememberImmersiveArtworkBackdrops(dark, forcedDark, look.immersiveRectangular)
@@ -167,7 +167,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
         Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
         val background = Modifier.fillMaxSize().recordSheet(SheetPart.BACKGROUND)
         if (!useImmersive) {
-            PlayerBackdrop(artwork, music.musicBackdropStyle, ui.smoothAnimations, music.playing,
+            PlayerBackdrop(artwork, music.musicBackdropStyle, ui.smoothAnimations, panel.visible && music.playing,
                 modifier = background)
         } else {
             val bounds = slot?.translate(-host.topLeft) ?: Rect.Zero
@@ -251,7 +251,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
             }
         }
         val controls: @Composable (Boolean) -> Unit = { compact ->
-            MusicSeek(music, song, ui.smoothAnimations)
+            MusicSeek(music, song, ui.smoothAnimations, panel.visible)
             MusicControls(music, ui, compact)
         }
         BoxWithConstraints(Modifier.fillMaxSize().recordSheet(SheetPart.CONTENT).then(spectrumModifier(SpectrumStyle.entries[music.option("spectrum").coerceIn(0, 2)],
@@ -279,7 +279,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                     },
                     lyricsContent = { pane, width, height, offset, active ->
                         Box(Modifier.width(pane).height(height)) {
-                            MusicLyrics(song, music, ui, active, offset, width)
+                            MusicLyrics(song, music, ui, panel.visible && active, offset, width)
                         }
                     },
                     controlsContent = { pane, width ->
@@ -305,13 +305,13 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                             }
                             Spacer(Modifier.height(spacing.artworkToProgress))
                             Column(Modifier.width(width)) {
-                                MusicSeek(music, song, ui.smoothAnimations)
+                                MusicSeek(music, song, ui.smoothAnimations, panel.visible)
                                 Spacer(Modifier.height(spacing.progressToPrimary))
                                 MusicControls(music, ui, false, spacing.controlGroup)
                             }
                         },
                         lyricsContent = {
-                            MusicLyrics(song, music, ui, true, contentWidth = landscapePlayerLyricsContentWidth(right))
+                            MusicLyrics(song, music, ui, panel.visible, contentWidth = landscapePlayerLyricsContentWidth(right))
                         },
                     )
                 }
@@ -320,7 +320,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                     Box(Modifier.padding(vertical = 10.dp)) { header(0f) }
                     HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { index ->
                         if (index == 0) portraitArtwork(Modifier.fillMaxSize())
-                        else MusicLyrics(song, music, ui, pager.currentPage == 1 || pager.isScrollInProgress)
+                        else MusicLyrics(song, music, ui, panel.visible && (pager.currentPage == 1 || pager.isScrollInProgress))
                     }
                     AnimatedVisibility(!music.hideControlsOnLyrics || pager.currentPage == 0,
                         enter = expandVertically(tween(duration), expandFrom = Alignment.Top) + fadeIn(tween(duration)),
@@ -422,7 +422,7 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
                 document = document, positionMs = { samples.value.positionMs },
                 positionUpdateElapsedRealtimeMs = { samples.value.positionUpdateElapsedRealtimeMs },
                 playbackSample = { samples.value }, playbackIteration = 0, playbackSpeed = music.speed,
-                previewPositionMs = { null }, isPlaying = music.playing,
+                previewPositionMs = { null }, isPlaying = visible && music.playing,
                 onSeek = { music.seek((it + music.lyricDelay).coerceAtLeast(0)) },
                 contentWidth = width, lyricFontScale = music.lyricSize / LYRIC_PRIMARY_FONT_SIZE_SP,
                 lyricFontWeight = music.lyricWeight, lyricAnimationMode = music.animationMode(ui.smoothAnimations),
@@ -514,10 +514,10 @@ internal fun timedLyricWords(text: String): List<Pair<Long, String>> {
 }
 
 @Composable
-private fun MusicSeek(music: LocalMusic, song: Song, smooth: Boolean) {
+private fun MusicSeek(music: LocalMusic, song: Song, smooth: Boolean, visible: Boolean) {
     var position by remember(song.id) { mutableLongStateOf(0L) }
     var drag by remember(song.id) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(song.id) { while(true) { position=music.position; delay(500) } }
+    LaunchedEffect(song.id, visible) { while(visible) { position=music.position; delay(500) } }
     val duration = music.duration.coerceAtLeast(1L)
     val value=drag ?: (position.toFloat()/duration).coerceIn(0f,1f)
     HyperProgressBar(value, music.duration > 0, drag != null, smooth, song.id,

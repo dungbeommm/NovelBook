@@ -36,6 +36,34 @@ class PlayerSheetMotionTest {
         assertEquals(PlayerInputOwner.FULL, playerSheetInputOwner(true, false, false, 1f, false))
     }
 
+    @Test fun draggingDoesNotWaitForDestinationPixels() {
+        val transition = PlayerSheetTransitionState()
+        var finger = 0f
+        transition.progress = { finger }
+        for (p in listOf(0f, .05f, .1f, .4f, .07f, .9f, 1f, .95f, .45f, 0f)) {
+            finger = p
+            for (full in listOf(true, false)) {
+                transition.atFull = full
+                transition.ready = false
+                assertEquals(p, transition.displayed(), .0001f)
+                transition.ready = true
+                assertEquals(p, transition.displayed(), .0001f)
+            }
+        }
+    }
+
+    @Test fun neighbouringIslandPreservesTheMeasuredGap() {
+        val host = Rect(5f, 18f, 405f, 820f)
+        val left = Rect(17f, 680f, 330f, 732f)
+        val right = Rect(338f, 680f, 390f, 732f)
+        for (p in listOf(0f, .05f, .1f, .9f, .45f, .3f, .02f, 0f)) {
+            val rightStart = right.left + islandOffset(left, host, p, true)
+            val leftEnd = left.right + islandOffset(right, host, p, false)
+            assertEquals(8f, rightStart - sharedContainerRect(left, host, p).right, .001f)
+            assertEquals(8f, sharedContainerRect(right, host, p).left - leftEnd, .001f)
+        }
+    }
+
     @Test fun contentHandoff() {
         assertEquals(1f, playerSheetMiniContentAlpha(0f), .001f)
         assertEquals(0f, playerSheetBarAlpha(.2f), .001f)

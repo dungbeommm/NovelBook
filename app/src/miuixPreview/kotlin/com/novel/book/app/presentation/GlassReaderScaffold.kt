@@ -52,6 +52,8 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.glassShadow
+import top.yukonga.miuix.kmp.material.edgeStroke
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadows
@@ -133,15 +135,15 @@ internal fun GlassReaderScaffold(
             shadow = GlassShadows.Float,
         )
     } else Modifier
-    val movingSurface: (@Composable (Dp) -> Modifier)? = if (backdrop == null) null else { corner ->
-        Modifier.glassPanel(
-            backdrop = backdrop,
-            shape = top.yukonga.miuix.kmp.material.GlassShape(corner),
-            material = dockMaterial,
-            shading = shadeMiuix,
-            stroke = GlassNavigationBarDefaults.stroke(),
-            shadow = GlassShadows.Float,
-        )
+    val movingSurface: (@Composable (Dp, Float) -> Modifier)? = if (backdrop == null) null else { corner, p ->
+        val shape = top.yukonga.miuix.kmp.material.GlassShape(corner)
+        val highlight = playerSheetBarAlpha(p)
+        Modifier.glassShadow(shape, GlassShadows.Float, highlight)
+            .glassPanel(
+                backdrop = backdrop, shape = shape, material = dockMaterial,
+                shading = shadeMiuix, shadow = null, stroke = null,
+            )
+            .edgeStroke(shape, GlassNavigationBarDefaults.stroke(), 1f - p)
     }
     val readerMotion = LocalPlayerReveal.current?.motion
     val musicMotion = LocalMusicReveal.current?.motion
@@ -205,6 +207,7 @@ internal fun GlassReaderScaffold(
                     CompositionLocalProvider(
                         LocalBottomBarInset provides (bottomInset + sessionInset),
                         LocalReaderNavigationRail provides rail.takeIf { showRail },
+                        LocalDockRailFraction provides { if (showRail) rail.progress else 0f },
                         LocalReaderPageHorizontalInsets provides pageInsets.takeIf { wide },
                     ) {
                         // The page records a full-width backdrop before applying the rail and safe insets.
