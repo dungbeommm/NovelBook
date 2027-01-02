@@ -88,6 +88,7 @@ import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.screens.SettingsSubHeader
 import com.novel.book.app.presentation.setKaraokeAutoScroll
+import com.novel.book.app.presentation.updateAudioLyrics
 import com.novel.book.app.presentation.setPitch
 import com.novel.book.app.presentation.setDynamicFlowColorMode
 import com.novel.book.app.presentation.setPlayerBackdropStyle
@@ -184,19 +185,21 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         TEXT_READER_TYPE -> "Cài đặt đọc"
         TEXT_READER_THEME -> "Nền và màn hình"
         "speed", "audio" -> "Âm thanh"
+        "audio_lyrics" -> "Cài đặt lời truyện"
         "voice" -> "Giọng đọc"
         "sleep" -> "Hẹn giờ tắt"
         "player_options", "more" -> null
         else -> return
     }
 
-    PlayerBottomSheet(title, vm::closeSheet, progressiveHeader = sheet != "chapters", scrollBody = sheet in setOf(TEXT_READER_TYPE, TEXT_READER_THEME, "player_options", "more", "speed", "audio", "sleep") ||
+    PlayerBottomSheet(title, vm::closeSheet, progressiveHeader = sheet != "chapters", scrollBody = sheet in setOf(TEXT_READER_TYPE, TEXT_READER_THEME, "player_options", "more", "speed", "audio", "audio_lyrics", "sleep") ||
         (sheet == "voice" && !useReaderWideLayout())) {
         when (sheet) {
             "chapters" -> ChapterListSheetContent(vm, ui)
             TEXT_READER_MARKS -> TextBookmarks(vm, ui)
             TEXT_READER_TYPE, TEXT_READER_THEME -> TextReaderOptions(vm, ui.textSettings, sheet == TEXT_READER_THEME)
             "speed", "audio" -> AudioSheetContent(vm, ui)
+            "audio_lyrics" -> PlayerSheetColumn { AudioLyricsPreferences(vm, ui) }
             "voice" -> VoicePickerSheetContent(vm, ui)
             "sleep" -> SleepTimerCardContent(vm.countdown, vm::setSleepSeconds, ui.sleepMode, vm::setSmartSleep)
             "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
@@ -775,24 +778,60 @@ internal fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     }
     Column {
         SettingsSubHeader("Lời truyện")
-        PlayerSheetCard {
-            PreciseSliderPreference(
-                title = "Cỡ chữ",
-                valueText = { "${it.roundToInt()} sp" },
-                defaultValue = 24f,
-                inputUnit = "sp",
-                value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
-                onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
-                valueRange = 14f..34f,
-                steps = 19,
-            )
-            SwitchPreference(
-                title = "Cuộn theo lời đọc",
-                summary = "Tự động cuộn tới câu đang phát",
-                checked = ui.karaokeAutoScroll,
-                onCheckedChange = vm::setKaraokeAutoScroll,
-            )
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { AudioLyricsPreferences(vm, ui) }
+    }
+}
+
+@Composable
+private fun AudioLyricsPreferences(vm: PlayerViewModel, ui: UiState) {
+    val style = ui.audioLyrics
+    PlayerSheetCard {
+        PreciseSliderPreference(
+            title = "Cỡ chữ",
+            valueText = { "${it.roundToInt()} sp" },
+            defaultValue = 24f,
+            inputUnit = "sp",
+            value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
+            onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
+            valueRange = 14f..34f,
+            steps = 19,
+        )
+        PreciseSliderPreference(
+            title = "Độ đậm chữ",
+            value = style.weight.toFloat(), defaultValue = 400f,
+            valueRange = 100f..900f, steps = 7, showKeyPoints = true,
+            valueText = { it.roundToInt().toString() },
+            onValueChange = { value -> vm.updateAudioLyrics {
+                copy(weight = (value / 100f).roundToInt().coerceIn(1, 9) * 100)
+            } },
+        )
+        PreciseSliderPreference(
+            title = "Khoảng cách dòng",
+            value = style.lineHeightPercent.toFloat(), defaultValue = 144f,
+            valueRange = 100f..200f, steps = 99, inputUnit = "%",
+            valueText = { "${it.roundToInt()}%" },
+            onValueChange = { value -> vm.updateAudioLyrics {
+                copy(lineHeightPercent = value.roundToInt().coerceIn(100, 200))
+            } },
+        )
+        SwitchPreference(
+            title = "Làm mờ các câu không được đọc",
+            checked = style.fadeInactive,
+            onCheckedChange = { enabled -> vm.updateAudioLyrics { copy(fadeInactive = enabled) } },
+        )
+    }
+    PlayerSheetCard {
+        SwitchPreference(
+            title = "Cuộn theo lời đọc",
+            summary = "Tự động cuộn tới câu đang phát",
+            checked = ui.karaokeAutoScroll,
+            onCheckedChange = vm::setKaraokeAutoScroll,
+        )
+        SwitchPreference(
+            title = "Ẩn cụm điều khiển phát",
+            checked = style.hideControls,
+            onCheckedChange = { hide -> vm.updateAudioLyrics { copy(hideControls = hide) } },
+        )
     }
 }
 

@@ -124,6 +124,14 @@ data class PlaybackProgressState(
 internal const val SETTINGS_HOME_ROUTE = "settings_home"
 
 @Immutable
+data class AudioLyricsStyle(
+    val weight: Int = 400,
+    val lineHeightPercent: Int = 144,
+    val fadeInactive: Boolean = true,
+    val hideControls: Boolean = false,
+)
+
+@Immutable
 data class UiState(
     val currentTab: Tab = Tab.HOME,
     val tabHistory: List<Tab> = listOf(Tab.HOME),
@@ -231,6 +239,7 @@ data class UiState(
     val audioMiniProgress: Boolean = false,
     val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.LINEAR,
     val karaokeAutoScroll: Boolean = true,
+    val audioLyrics: AudioLyricsStyle = AudioLyricsStyle(),
     val googleProfile: com.novel.book.app.model.GoogleProfile = com.novel.book.app.model.GoogleProfile(),
     val autoGoogleSignIn: Boolean = true,
     val browserAccounts: List<com.novel.book.app.model.BrowserAccountSession> = emptyList(),

@@ -321,7 +321,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                         if (index == 0) portraitArtwork(Modifier.fillMaxSize())
                         else MusicLyrics(song, music, ui, panel.visible && (pager.currentPage == 1 || pager.isScrollInProgress))
                     }
-                    LyricsPlaybackControls(music, ui.smoothAnimations, pager.currentPage == 1) {
+                    LyricsPlaybackControls(music.hideControlsOnLyrics, ui.smoothAnimations, pager.currentPage == 1) {
                         controls(compact)
                     }
                 }
@@ -346,13 +346,13 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
 
 @Composable
 internal fun LyricsPlaybackControls(
-    music: LocalMusic,
+    hideControls: Boolean,
     smooth: Boolean,
     onLyricsPage: Boolean,
     content: @Composable () -> Unit,
 ) {
     val duration = if (smooth) 340 else 0
-    AnimatedVisibility(!onLyricsPage || !music.hideControlsOnLyrics,
+    AnimatedVisibility(!onLyricsPage || !hideControls,
         enter = expandVertically(tween(duration), expandFrom = Alignment.Top) + fadeIn(tween(duration)),
         exit = shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) + fadeOut(tween(duration))) {
         Column(Modifier.fillMaxWidth()) { content() }

@@ -66,6 +66,7 @@ data class PersistedSettings(
     val pitch: Float = 1.0f,
     val speed: Float = 1.0f,
     val karaokeAutoScroll: Boolean = true,
+    val audioLyrics: AudioLyricsStyle = AudioLyricsStyle(),
     val autoGoogleSignIn: Boolean = true,
     val googleProfileJson: String = "",
     val browserAccountsJson: String = "[]",
@@ -155,6 +156,10 @@ class SettingsStore(private val context: Context) {
         val pitch = floatPreferencesKey("pitch")
         val speed = floatPreferencesKey("speed")
         val karaokeAutoScroll = booleanPreferencesKey("karaokeAutoScroll")
+        val karaokeWeight = intPreferencesKey("karaokeWeight")
+        val karaokeLineHeight = intPreferencesKey("karaokeLineHeightPercent")
+        val karaokeFade = booleanPreferencesKey("karaokeFadeInactive")
+        val karaokeHideControls = booleanPreferencesKey("karaokeHideControls")
         val autoGoogleSignIn = booleanPreferencesKey("autoGoogleSignIn")
         val googleProfileJson = stringPreferencesKey("googleProfileJson")
         val browserAccountsJson = stringPreferencesKey("browserAccountsJson")
@@ -284,6 +289,12 @@ class SettingsStore(private val context: Context) {
             pitch = (p[Keys.pitch] ?: 1.0f).coerceIn(0.5f, 2.0f),
             speed = (p[Keys.speed] ?: 1.0f).coerceIn(0.5f, 3.0f),
             karaokeAutoScroll = p[Keys.karaokeAutoScroll] ?: true,
+            audioLyrics = AudioLyricsStyle(
+                weight = (p[Keys.karaokeWeight] ?: 400).coerceIn(100, 900),
+                lineHeightPercent = (p[Keys.karaokeLineHeight] ?: 144).coerceIn(100, 200),
+                fadeInactive = p[Keys.karaokeFade] ?: true,
+                hideControls = p[Keys.karaokeHideControls] ?: false,
+            ),
             autoGoogleSignIn = p[Keys.autoGoogleSignIn] ?: true,
             googleProfileJson = p[Keys.googleProfileJson] ?: "",
             browserAccountsJson = p[Keys.browserAccountsJson] ?: "[]",
@@ -361,6 +372,10 @@ class SettingsStore(private val context: Context) {
             e[Keys.pitch] = s.pitch.coerceIn(0.5f, 2.0f)
             e[Keys.speed] = s.speed.coerceIn(0.5f, 3.0f)
             e[Keys.karaokeAutoScroll] = s.karaokeAutoScroll
+            e[Keys.karaokeWeight] = s.audioLyrics.weight
+            e[Keys.karaokeLineHeight] = s.audioLyrics.lineHeightPercent
+            e[Keys.karaokeFade] = s.audioLyrics.fadeInactive
+            e[Keys.karaokeHideControls] = s.audioLyrics.hideControls
             e[Keys.autoGoogleSignIn] = s.autoGoogleSignIn
             e[Keys.googleProfileJson] = encodeGoogleProfile(s.googleProfile)
             e[Keys.browserAccountsJson] = encodeBrowserAccounts(s.browserAccounts)

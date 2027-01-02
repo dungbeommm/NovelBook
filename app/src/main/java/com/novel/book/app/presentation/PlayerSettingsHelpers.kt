@@ -108,6 +108,11 @@ fun PlayerViewModel.setPitch(v: Float) {
     persist()
 }
 
+internal fun PlayerViewModel.updateAudioLyrics(change: AudioLyricsStyle.() -> AudioLyricsStyle) {
+    updateUiState { it.copy(audioLyrics = it.audioLyrics.change()) }
+    persist()
+}
+
 fun PlayerViewModel.setKaraokeAutoScroll(enabled: Boolean) {
     updateUiState { it.copy(karaokeAutoScroll = enabled) }
     persist()
@@ -799,6 +804,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             pitch = 1.0f,
             karaokeFontSize = 24,
             karaokeAutoScroll = true,
+            audioLyrics = AudioLyricsStyle(),
             contentLanguage = "AUTO",
             contentExtractionMode = "SMART",
         )

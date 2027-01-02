@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Spacer
@@ -422,7 +424,7 @@ private fun ImmersivePlayerControls(
     if (inLandscape || widePane) {
         AudioPlaybackControls(vm, ui, compact, inLandscape)
     } else {
-        LyricsPlaybackControls(vm.music, ui.smoothAnimations, lyrics) {
+        LyricsPlaybackControls(ui.audioLyrics.hideControls, ui.smoothAnimations, lyrics) {
             AudioPlaybackControls(vm, ui, compact, inLandscape)
         }
     }
@@ -472,7 +474,17 @@ private fun PlayerVoiceButton(vm: PlayerViewModel) {
 @Composable
 private fun PlayerLyricsToggle(vm: PlayerViewModel, lyrics: Boolean) {
     val colors = MiuixTheme.colorScheme
-    MiuixIconButton(onClick = vm::toggleKaraoke) {
+    // rc08 IconButton handles taps only. Give both gestures to one recognizer.
+    MiuixIconButton(
+        enabled = false,
+        onClick = vm::toggleKaraoke,
+        modifier = Modifier.combinedClickable(
+            role = Role.Button,
+            onClick = vm::toggleKaraoke,
+            onLongClickLabel = "Cài đặt lời truyện",
+            onLongClick = { vm.openSheet("audio_lyrics") },
+        ),
+    ) {
         MiuixIcon(
             if (lyrics) ReaderIcons.NotesFill else ReaderIcons.Notes,
             if (lyrics) "Hiện bìa truyện" else "Hiện lời truyện",
@@ -546,7 +558,10 @@ private fun KaraokeLyricsList(
     val lineShape = nbControlShape(16.dp)
     val activeBgColor = remember(cs.onSurface) { cs.onSurface.copy(alpha = 0.055f) }
     val fontSizeSp = ui.karaokeFontSize.sp
-    val lineHeightSp = (ui.karaokeFontSize * 1.44f).sp
+    val style = ui.audioLyrics
+    val lineHeightSp = (ui.karaokeFontSize * (style.lineHeightPercent / 100f)).sp
+    val normalWeight = FontWeight(style.weight)
+    val emphasisWeight = FontWeight((style.weight + 100).coerceAtMost(900))
 
     // The action bar takes space inside the lyric pane, so it never covers
     // the transport buttons or scrubber below it (or beside it in landscape).
@@ -562,7 +577,7 @@ private fun KaraokeLyricsList(
                 val active = distance == 0
                 val isSelected = selectedIndex == i
                 val lineAlpha = when {
-                    isSelected || distance == 0 -> 1f
+                    !style.fadeInactive || isSelected || active -> 1f
                     distance == 1 -> 0.75f
                     distance == 2 -> 0.64f
                     else -> 0.56f
@@ -590,7 +605,7 @@ private fun KaraokeLyricsList(
                         .graphicsLayer { alpha = lineAlpha },
                     fontSize = fontSizeSp,
                     lineHeight = lineHeightSp,
-                    fontWeight = if (active || isSelected) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = if (active || isSelected) emphasisWeight else normalWeight,
                     color = cs.onSurface,
                 )
             }

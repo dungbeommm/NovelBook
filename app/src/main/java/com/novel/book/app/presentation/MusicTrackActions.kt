@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
@@ -247,58 +246,5 @@ private fun MusicFileDetails(song: Song) {
         metadata.forEach { (label, value) -> ReaderBasicComponent(title = label, summary = value) }
         ReaderBasicComponent(title = "Tên tệp", summary = song.filename)
         ReaderBasicComponent(title = "Vị trí", summary = song.folder)
-    }
-}
-
-@Composable
-internal fun TrackLyricsPreferences(music: LocalMusic, song: Song) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-    var lyricBusy by remember(song.id) { mutableStateOf(false) }
-    fun lyricOperation(action: suspend () -> Unit) {
-        if (lyricBusy) return
-        lyricBusy = true
-        scope.launch {
-            try {
-                action()
-            } catch (error: Exception) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                message("Không đọc được tệp lời bài hát")
-            } finally {
-                lyricBusy = false
-            }
-        }
-    }
-    var pendingSong by remember { mutableStateOf<Song?>(null) }
-    val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val target = pendingSong
-        pendingSong = null
-        if (uri != null && target != null) lyricOperation {
-            music.importLyrics(target, uri)
-            message("Đã nhập lời bài hát")
-        }
-    }
-    PlayerSheetCard {
-        var delay by remember(song.id) { mutableIntStateOf(music.lyricDelayFor(song)) }
-        PreciseSliderPreference(title = "Độ trễ", value = delay.toFloat(), defaultValue = 0f,
-            valueRange = -5000f..5000f, steps = 99, inputUnit = "ms",
-            valueText = { "${it.roundToInt()} ms" },
-            onValueChange = {
-                delay = (it / 100).roundToInt() * 100
-                music.setTrackLyricDelay(song, delay, persist = false)
-            },
-            onValueChangeFinished = { music.setTrackLyricDelay(song, delay) })
-        ReaderArrowPreference(title = "Chọn tệp lời",
-            summary = "LRC, SPL, TTML, YRC, KRC, QRC, LYS, SRT, VTT hoặc TXT",
-            enabled = !lyricBusy, onClick = { pendingSong = song; lyricsPicker.launch(arrayOf("*/*")) })
-        ReaderArrowPreference(title = "Dùng lại lời tự động",
-            summary = "Bỏ bản lời nhập thủ công của bài này",
-            enabled = !lyricBusy, onClick = {
-                lyricOperation {
-                    music.restoreLyrics(song)
-                    message("Đã dùng lại lời tự động")
-                }
-            })
     }
 }

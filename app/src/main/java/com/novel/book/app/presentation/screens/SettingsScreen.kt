@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,8 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -345,7 +344,7 @@ internal fun SettingsScreen(
     navigator: NavController,
     standaloneRoot: String? = null,
     onRootDrawn: (() -> Unit)? = null,
-    rootContent: (@Composable (@Composable (Modifier, Dp) -> Unit) -> Unit)? = null,
+    rootContent: (@Composable (@Composable (Modifier, Dp, LazyListState) -> Unit) -> Unit)? = null,
 ) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
@@ -467,9 +466,10 @@ internal fun SettingsScreen(
             onRootDrawn = onRootDrawn,
         ) { route ->
             if (route == null && rootContent != null) {
-                rootContent { modifier, headerInset ->
+                rootContent { modifier, headerInset, listState ->
                     CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
                         SettingsRootPage(
+                            listState = listState,
                             modifier = modifier,
                             profile = ui.googleProfile,
                             onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
@@ -793,6 +793,7 @@ private val settingsSearchIndex by lazy {
 @Composable
 private fun SettingsRootPage(
     modifier: Modifier,
+    listState: LazyListState = rememberLazyListState(),
     profile: GoogleProfile,
     onEditProfile: () -> Unit,
     onNavigate: (String) -> Unit,
@@ -817,9 +818,7 @@ private fun SettingsRootPage(
         query = ""
     }
     val wide = useReaderWideLayout()
-    val listState = rememberLazyListState()
     val minimumColumnWidth = SettingsMinColumnWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val headerGap = 4.dp
     BoxWithConstraints(modifier) {
         val availableWidth = (maxWidth - SettingsOuterPadding * 2).coerceAtLeast(0.dp)
         val twoColumnWidth = minOf(availableWidth, SettingsTwoColumnMaxWidth)
@@ -836,7 +835,7 @@ private fun SettingsRootPage(
             modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(
                 start = sidePadding,
-                top = LocalSettingsHeaderInset.current + headerGap,
+                top = LocalSettingsHeaderInset.current + 4.dp,
                 end = sidePadding,
                 bottom = 28.dp + LocalBottomBarInset.current,
             ),
@@ -847,13 +846,7 @@ private fun SettingsRootPage(
                     query = query,
                     onQueryChange = { query = it },
                     label = "Tìm kiếm cài đặt",
-                    // Keep the field's own glass out of the landscape header's blur sample.
-                    modifier = Modifier.fillMaxWidth().then(if (wide) Modifier.drawWithContent {
-                        if (listState.firstVisibleItemIndex == 0) {
-                            val overlap = (listState.firstVisibleItemScrollOffset - headerGap.toPx()).coerceAtLeast(0f)
-                            if (overlap < size.height) clipRect(top = overlap) { this@drawWithContent.drawContent() }
-                        }
-                    } else Modifier),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             if (query.isNotBlank()) {

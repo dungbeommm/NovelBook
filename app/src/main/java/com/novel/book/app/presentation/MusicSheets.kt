@@ -190,10 +190,7 @@ internal fun MusicSheets(
                         }
                         MusicSystemEffects(music)
                     }
-                    LYRICS_SETTINGS -> {
-                        music.current?.let { TrackLyricsPreferences(music, it) }
-                        LyricsInterfacePreferences(music, inSheet = true)
-                    }
+                    LYRICS_SETTINGS -> LyricsInterfacePreferences(music, inSheet = true)
                     LYRICS_TRANSLATION -> LyricsTranslationPreferences(music)
                 }
             }

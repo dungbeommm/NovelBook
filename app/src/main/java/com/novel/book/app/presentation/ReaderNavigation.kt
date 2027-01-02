@@ -1160,7 +1160,7 @@ private fun ReaderTabs(
     pager: PagerState,
     navigationTarget: MutableIntState,
     settingsNavigator: NavController,
-    settingsRoot: @Composable (Modifier, Dp) -> Unit,
+    settingsRoot: @Composable (Modifier, Dp, LazyListState) -> Unit,
     searchPreview: Modifier,
     selectedLibraryStoryId: String?,
     onSelectLibraryStory: (String?) -> Unit,
@@ -1194,8 +1194,8 @@ private fun ReaderTabs(
     // Melox's independent alphabet-index padding records the expanded Music
     // header even when the actual TopAppBar collapses with the content.
     val viewport = LocalWindowInfo.current.containerSize
-    val musicIndexWide = useReaderWideLayout()
-    val musicIndexTopBarHeight = remember(musicHeader.scrollBehavior, musicIndexWide, LocalDensity.current, viewport) {
+    val wideLayout = useReaderWideLayout()
+    val musicIndexTopBarHeight = remember(musicHeader.scrollBehavior, wideLayout, LocalDensity.current, viewport) {
         mutableIntStateOf(0)
     }
     // Melox TopBarScrollContent.kt reads the visible LazyLayout's actual
@@ -1209,6 +1209,8 @@ private fun ReaderTabs(
             }
         }
     }
+    // Filtering and restoring the list can change its position without nested scroll events.
+    val settingsList = rememberLazyListState()
     val hasGlassRail = LocalReaderNavigationRail.current != null
     val searchOpen = ui.currentTab == Tab.SEARCH
     LaunchedEffect(searchOpen) {
@@ -1302,7 +1304,11 @@ private fun ReaderTabs(
                             filmSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
-                        contentScrolled = if (headerTab == Tab.MUSIC) musicContentScrolled else null,
+                        contentScrolled = when {
+                            headerTab == Tab.MUSIC -> musicContentScrolled
+                            headerTab == Tab.SETTINGS && wideLayout -> settingsList.canScrollBackward
+                            else -> null
+                        },
                         actions = {
                             when (headerTab) {
                                 Tab.MUSIC -> MusicActions(vm.music)
@@ -1363,7 +1369,7 @@ private fun ReaderTabs(
                                         Tab.MUSIC -> {
                                             val indexPadding = rememberMusicAlphabetIndexPadding(
                                                 padding,
-                                                musicIndexTopBarHeight.takeUnless { musicIndexWide },
+                                                musicIndexTopBarHeight.takeUnless { wideLayout },
                                                 LocalBottomBarInset.current,
                                             )
                                             CompositionLocalProvider(LocalMusicPageAlphabetIndexPadding provides indexPadding) {
@@ -1397,6 +1403,7 @@ private fun ReaderTabs(
                                             Modifier.fillMaxSize().consumeWindowInsets(padding)
                                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                                             padding.calculateTopPadding(),
+                                            settingsList,
                                         )
                                         Tab.SEARCH -> Unit
                                     }
