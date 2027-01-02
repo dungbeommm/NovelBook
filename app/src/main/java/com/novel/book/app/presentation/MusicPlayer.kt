@@ -260,7 +260,6 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
             .padding(start = start, end = end)
             .then(if (portrait) Modifier.padding(top = top, bottom = bottom) else Modifier), contentAlignment = Alignment.Center) {
             val compact = maxHeight < 546.dp
-            val duration = if (ui.smoothAnimations) 340 else 0
             when (layout) {
                 PlayerLayout.COMPACT_LANDSCAPE -> CompactLandscapePlayerLayout(
                     pagerState = pager, lyricsPagingEnabled = true,
@@ -322,10 +321,8 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                         if (index == 0) portraitArtwork(Modifier.fillMaxSize())
                         else MusicLyrics(song, music, ui, panel.visible && (pager.currentPage == 1 || pager.isScrollInProgress))
                     }
-                    AnimatedVisibility(!music.hideControlsOnLyrics || pager.currentPage == 0,
-                        enter = expandVertically(tween(duration), expandFrom = Alignment.Top) + fadeIn(tween(duration)),
-                        exit = shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) + fadeOut(tween(duration))) {
-                        Column(Modifier.fillMaxWidth()) { controls(compact) }
+                    LyricsPlaybackControls(music, ui.smoothAnimations, pager.currentPage == 1) {
+                        controls(compact)
                     }
                 }
             }
@@ -344,6 +341,21 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                 startCorner = if (from == null || ui.taskbarStyle == com.novel.book.app.model.TaskbarStyle.PILL_CD) 8f else 6f,
                 readProgress = if (from != null) reveal.motion::displayed else ({ 1f - lyricProgress() }))
         }
+    }
+}
+
+@Composable
+internal fun LyricsPlaybackControls(
+    music: LocalMusic,
+    smooth: Boolean,
+    onLyricsPage: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val duration = if (smooth) 340 else 0
+    AnimatedVisibility(!onLyricsPage || !music.hideControlsOnLyrics,
+        enter = expandVertically(tween(duration), expandFrom = Alignment.Top) + fadeIn(tween(duration)),
+        exit = shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) + fadeOut(tween(duration))) {
+        Column(Modifier.fillMaxWidth()) { content() }
     }
 }
 
@@ -476,7 +488,7 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
             }
         }
         }
-        if (!music.hideControlsOnLyrics) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             ReaderIconButton(onClick = lyricSettings, backgroundColor = Color.Transparent) {
                 Icon(ReaderIcons.TextExtraction, "Cài đặt lời bài hát", Modifier.size(28.dp), tint = colors.onSurface.copy(alpha = .78f))

@@ -135,7 +135,6 @@ import com.novel.book.app.presentation.screens.RecentListeningSheet
 import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.presentation.screens.SettingsScreen
-import com.novel.book.app.presentation.screens.SettingsSearchState
 import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -914,9 +913,9 @@ private fun ReaderNavigationContent(
                         ui,
                         settingsNavigator,
                         onRootDrawn = if (waitForRootDraw && !rootDrawn) ({ rootDrawn = true }) else null,
-                    ) { settingsSearch, settingsRoot ->
+                    ) { settingsRoot ->
                         ReaderTabs(
-                            tabs, vm, ui, pager, navigationTarget, settingsNavigator, settingsSearch, settingsRoot,
+                            tabs, vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
                             Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
                             selectedLibraryStoryId = selectedLibraryStoryId.takeIf { libraryContextAvailable },
                             onSelectLibraryStory = { selectedLibraryStoryId = it },
@@ -1161,7 +1160,6 @@ private fun ReaderTabs(
     pager: PagerState,
     navigationTarget: MutableIntState,
     settingsNavigator: NavController,
-    settingsSearch: SettingsSearchState,
     settingsRoot: @Composable (Modifier, Dp) -> Unit,
     searchPreview: Modifier,
     selectedLibraryStoryId: String?,
@@ -1300,16 +1298,13 @@ private fun ReaderTabs(
                             Tab.SEARCH -> "Tìm kiếm"
                         },
                         scrollBehavior = if (headerTab == Tab.MUSIC) musicHeader.scrollBehavior
-                        else if (headerTab == Tab.SETTINGS) settingsSearch.header.scrollBehavior
                         else if (headerTab == Tab.VIDEO)
                             filmSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
-                        clipToPageInsets = headerTab == Tab.SETTINGS,
                         contentScrolled = if (headerTab == Tab.MUSIC) musicContentScrolled else null,
                         actions = {
                             when (headerTab) {
-                                Tab.SETTINGS -> settingsSearch.Action()
                                 Tab.MUSIC -> MusicActions(vm.music)
                                 Tab.HOME -> HomeTabActions(vm)
                                 Tab.LIBRARY -> if (selectedLibraryStoryId == null) LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
@@ -1317,9 +1312,7 @@ private fun ReaderTabs(
                             }
                         },
                         bottomContent = {
-                            if (headerTab == Tab.SETTINGS) {
-                                settingsSearch.Field()
-                            } else if (headerTab == Tab.LIBRARY) {
+                            if (headerTab == Tab.LIBRARY) {
                                 LibraryCategoryTabs(libraryCategory) { onSelectLibraryStory(null); libraryCategory = it }
                             } else if (headerTab == Tab.MUSIC) {
                                 MusicAlphabetIndexHeader(musicHeader.scrollBehavior, musicIndexTopBarHeight) {
@@ -1402,7 +1395,7 @@ private fun ReaderTabs(
                                         )
                                         Tab.SETTINGS -> settingsRoot(
                                             Modifier.fillMaxSize().consumeWindowInsets(padding)
-                                                .nestedScroll(settingsSearch.header.scrollBehavior.nestedScrollConnection),
+                                                .nestedScroll(scrollBehavior.nestedScrollConnection),
                                             padding.calculateTopPadding(),
                                         )
                                         Tab.SEARCH -> Unit

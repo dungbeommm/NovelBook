@@ -42,8 +42,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
@@ -154,7 +152,6 @@ internal fun GlassReaderTopAppBar(
     titleAlpha: () -> Float = { 1f },
     backgroundAlpha: () -> Float = { 1f },
     contentScrolled: Boolean? = null,
-    clipToPageInsets: Boolean = false,
     expandedContent: (@Composable () -> Unit)? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
@@ -176,17 +173,6 @@ internal fun GlassReaderTopAppBar(
     } else {
         Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
     }
-    // Content padding alone does not constrain the blur band or the opaque fallback.
-    val pageInsets = LocalReaderPageHorizontalInsets.current
-    val headerClip = if (clipToPageInsets && pageInsets != null && rail != null) {
-        Modifier.drawWithContent {
-            if (rail.progress <= 0f) drawContent()
-            else clipRect(
-                left = pageInsets.getLeft(this, layoutDirection).toFloat(),
-                right = size.width - pageInsets.getRight(this, layoutDirection),
-            ) { this@drawWithContent.drawContent() }
-        }
-    } else Modifier
     val backdrop = LocalHeaderBackdrop.current
     val blurMode = if (LocalReaderBlurEnabled.current) LocalMiuixAppearance.current.backdropBlur else MiuixBackdropBlur.OFF
     val blurOff = blurMode == MiuixBackdropBlur.OFF
@@ -206,7 +192,7 @@ internal fun GlassReaderTopAppBar(
         } else {
             Dp.Unspecified
         }
-        Box(headerClip) {
+        Box {
             if (gaussian && backdrop != null) {
                 val surface = MiuixTheme.colorScheme.surface
                 // Keep the Gaussian sample visible with a half-opacity surface tint.
@@ -246,7 +232,7 @@ internal fun GlassReaderTopAppBar(
         if (expandedContent != null) {
             GlassCompactTopAppBar(
                 title = title,
-                modifier = headerClip.background(barColor).then(contentModifier),
+                modifier = Modifier.background(barColor).then(contentModifier),
                 titleColor = MiuixTheme.colorScheme.onSurface,
                 titleAlpha = titleAlpha,
                 subtitle = "",
@@ -262,7 +248,7 @@ internal fun GlassReaderTopAppBar(
             return
         }
         TopAppBar(
-            modifier = headerClip.background(barColor).then(contentModifier),
+            modifier = Modifier.background(barColor).then(contentModifier),
             title = if (sharesNavigationRow && rail?.expanded == false) "" else title,
             color = barColor,
             titleColor = MiuixTheme.colorScheme.onSurface.copy(alpha = titleAlpha().coerceIn(0f, 1f)),

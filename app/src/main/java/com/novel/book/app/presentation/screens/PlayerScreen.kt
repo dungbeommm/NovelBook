@@ -1,4 +1,5 @@
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.LyricsPlaybackControls
 import com.novel.book.app.presentation.components.readerPressClick
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -407,8 +408,6 @@ private fun ImmersivePlayerControls(
     inLandscape: Boolean = false,
     widePane: Boolean = false,
 ) {
-    val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
-
     if (!inLandscape) {
         Row(
             Modifier.fillMaxWidth(),
@@ -420,6 +419,18 @@ private fun ImmersivePlayerControls(
         }
     }
 
+    if (inLandscape || widePane) {
+        AudioPlaybackControls(vm, ui, compact, inLandscape)
+    } else {
+        LyricsPlaybackControls(vm.music, ui.smoothAnimations, lyrics) {
+            AudioPlaybackControls(vm, ui, compact, inLandscape)
+        }
+    }
+}
+
+@Composable
+private fun AudioPlaybackControls(vm: PlayerViewModel, ui: UiState, compact: Boolean, inLandscape: Boolean) {
+    val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
     PlayerProgressSection(vm, ui)
 
     PlayerTransportRow(

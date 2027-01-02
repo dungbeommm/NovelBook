@@ -190,7 +190,10 @@ internal fun MusicSheets(
                         }
                         MusicSystemEffects(music)
                     }
-                    LYRICS_SETTINGS -> LyricsInterfacePreferences(music)
+                    LYRICS_SETTINGS -> {
+                        music.current?.let { TrackLyricsPreferences(music, it) }
+                        LyricsInterfacePreferences(music, inSheet = true)
+                    }
                     LYRICS_TRANSLATION -> LyricsTranslationPreferences(music)
                 }
             }
@@ -204,10 +207,16 @@ internal const val LYRICS_TRANSLATION = "Bản dịch và phiên âm"
 // Melox LyricsInterfacePreferences / FullPlayerScreen.PlayerSettingsSheet, d19d5a1 (GPL-3.0).
 // Keep the controls used while listening here, with the upstream three-card grouping.
 @Composable
-private fun LyricsInterfacePreferences(music: LocalMusic) {
-    music.current?.let { TrackLyricsPreferences(music, it) }
+private fun LyricsInterfacePreferences(music: LocalMusic, inSheet: Boolean) {
+    val group: @Composable (String, @Composable ColumnScope.() -> Unit) -> Unit = { title, preferences ->
+        if (inSheet) PlayerSheetCard(content = preferences)
+        else Column {
+            SettingsSubHeader(title)
+            SettingsPreferenceGroup(content = preferences)
+        }
+    }
     val duet = music.lyricState.isDuetForMedia(music.current?.id)
-    PlayerSheetCard {
+    group("Hiển thị") {
         SwitchPreference(title = "Căn trái tên bài hát", checked = music.optionEnabled("left"),
             onCheckedChange = { music.setOption("left", if (it) 1 else 0) })
         SwitchPreference(title = "Căn giữa lời bài hát", checked = music.lyricAlign == 2 && !duet, enabled = !duet,
@@ -224,7 +233,7 @@ private fun LyricsInterfacePreferences(music: LocalMusic) {
         SwitchPreference(title = "Làm mờ lời bài hát", summary = "Làm mờ các dòng lời chưa được phát hoặc đã phát",
             checked = music.lyricBlur, onCheckedChange = { music.changeLyricStyle(blur = it) })
     }
-    PlayerSheetCard {
+    group("Hiệu ứng") {
         ReaderDropdownPreference(title = "Hiệu ứng lời bài hát theo từng chữ",
             items = listOf("Dòng có mốc từng từ", "Mở rộng cho cả bài", "Luôn bật", "Tắt"),
             selectedIndex = music.wordMode, onSelectedIndexChange = { music.changeLyricStyle(motion = it) })
@@ -234,7 +243,7 @@ private fun LyricsInterfacePreferences(music: LocalMusic) {
                 checked = music.advanceLyrics, onCheckedChange = { music.setOption("early", if (it) 1 else 0) })
         }
     }
-    if (!useReaderWideLayout()) PlayerSheetCard {
+    if (!useReaderWideLayout()) group("Điều khiển") {
         SwitchPreference(title = "Ẩn nút điều khiển trên trang lời bài hát",
             summary = "Chạm hai lần vào tên bài hát để phát hoặc tạm dừng; nhấn giữ để mở cài đặt.",
             checked = music.hideControlsOnLyrics, onCheckedChange = music::hideLyricControls)
@@ -267,7 +276,7 @@ private fun LyricsTranslationPreferences(music: LocalMusic) {
     }
 }
 
-// Melox LyricsSettingsScreen: persistent display locations and source preferences only.
+// Melox LyricsSettingsScreen: global preferences only.
 @Composable
 internal fun LyricsLongTermPreferences(music: LocalMusic) {
     var sorting by remember { mutableStateOf(false) }
@@ -275,6 +284,7 @@ internal fun LyricsLongTermPreferences(music: LocalMusic) {
         if (uri != null) music.selectLyricsFolder(uri)
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LyricsInterfacePreferences(music, inSheet = false)
         SettingsPreferenceGroup {
             SwitchPreference(title = "Hiện lời dưới bìa",
                 checked = music.showArtworkLyrics, onCheckedChange = music::showLyricsUnderCover)
